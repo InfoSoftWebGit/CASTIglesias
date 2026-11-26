@@ -107,6 +107,7 @@
 
             <!-- Resultado del calendario -->
             <div id="panelCalendario" class="d-none">
+                <div id="avisosCalendario" class="alert alert-warning small d-none no-print"></div>
                 <div class="card mb-4">
                     <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
                         <span>
@@ -199,12 +200,12 @@
                         </li>
                     </ul>
                     <p><strong>@L["Rotación automática:"]</strong><br>
-                       @L["Las personas se distribuyen de forma equitativa. Si hay 2 pianistas y el culto necesita 1, se alternarán."]</p>
+                       @L["Se reparte primero entre quienes menos han servido. Nadie sirve dos veces el mismo día, y quien sirvió la semana anterior pasa detrás si hay otra persona disponible (también mirando los calendarios guardados)."]</p>
                     <p><strong>@L["Requisito previo:"]</strong><br>
-                       @L["Los roles del culto se configuran en"] <strong>@L["Configuración de la aplicación → Servicios"]</strong>.<br>
-                       @L["Los miembros deben tener asignado su rol en sus fichas de ministerio."]</p>
+                       @L["Los roles se crean en"] <strong>@L["Ajustes → Roles"]</strong> @L["(cada uno dice en qué calendario sale), el culto los pide en"] <strong>@L["Ajustes → Servicios"]</strong>
+                       @L["y las personas se asignan a sus roles en la pantalla de cada ministerio."]</p>
                     <p class="mb-0"><strong>@L["Ministra (Alabanza):"]</strong><br>
-                       @L["Marca el campo"] <em>@L["¿Puede ministrar?"]</em> @L["en la vista de Servicios del ministerio de Alabanza para que el miembro aparezca en la fila \"Ministra\"."]</p>
+                       @L["Es un rol más del ministerio de Alabanza: dáselo a quien pueda ministrar."]</p>
                 </div>
             </div>
         </div>
@@ -520,6 +521,16 @@
         };
     }
 
+    // Roles sin vincular, roles sin nadie... Solo al generar; un calendario
+    // guardado ya se revisó al guardarlo.
+    function pintarAvisos(avisos) {
+        const $a = $('#avisosCalendario').empty();
+        if (!avisos.length) { $a.addClass('d-none'); return; }
+        const $ul = $('<ul class="mb-0 ps-3">');
+        avisos.forEach(t => $ul.append($('<li>').text(t)));
+        $a.append($('<i class="fas fa-exclamation-triangle me-1"></i>')).append($ul).removeClass('d-none');
+    }
+
     function generarCalendario() {
         const req = obtenerRequest();
         if (!req) return;
@@ -547,6 +558,7 @@
                     renderAlabanza(res.data);
                 else
                     renderEstandar(res.data);
+                pintarAvisos(res.data.avisos || []);
                 $('#panelCalendario').removeClass('d-none');
             },
             error() {

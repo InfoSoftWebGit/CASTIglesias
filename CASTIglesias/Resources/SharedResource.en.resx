@@ -189,6 +189,9 @@
     <value>Tithes</value>
     <comment>Diezmo es literalmente Tithe. No usar "Giving", que es el término genérico de donaciones.</comment>
   </data>
+  <data name="Diezmos y Ofrendas" xml:space="preserve">
+    <value>Tithes and Offerings</value>
+  </data>
   <data name="Conceptos" xml:space="preserve">
     <value>Giving Categories</value>
     <comment>NO traducir como "Concepts": no significa nada en contabilidad inglesa.</comment>
@@ -694,6 +697,9 @@
   <data name="Nombre y apellido son obligatorios." xml:space="preserve">
     <value>First name and last name are required.</value>
   </data>
+  <data name="El teléfono móvil es obligatorio." xml:space="preserve">
+    <value>Mobile phone is required.</value>
+  </data>
   <!-- ══ Meses ════════════════════════════════════════════════════════════ -->
   <data name="Enero" xml:space="preserve"><value>January</value></data>
   <data name="Febrero" xml:space="preserve"><value>February</value></data>
@@ -1023,6 +1029,18 @@
   </data>
   <data name="No se encontró un miembro con el Número de Miembro {0}." xml:space="preserve">
     <value>No member found with Member ID {0}.</value>
+  </data>
+  <data name="Buscar miembro (número o nombre)" xml:space="preserve">
+    <value>Find member (ID or name)</value>
+  </data>
+  <data name="Ej: 198 o Juan Pérez" xml:space="preserve">
+    <value>E.g. 198 or John Smith</value>
+  </data>
+  <data name="No se encontró ningún miembro que coincida con &quot;{0}&quot;." xml:space="preserve">
+    <value>No member matches "{0}".</value>
+  </data>
+  <data name="Hay varios miembros que coinciden con &quot;{0}&quot;. Elige uno de la lista de sugerencias." xml:space="preserve">
+    <value>Several members match "{0}". Pick one from the suggestions list.</value>
   </data>
   <data name="Se eliminará el gasto nº {0} de {1} € ({2})." xml:space="preserve">
     <value>Expense no. {0} for €{1} ({2}) will be deleted.</value>
@@ -2693,6 +2711,44 @@
   <data name="Vincular" xml:space="preserve"><value>Link</value></data>
   <data name="Zonas que supervisa (ve todos sus seguimientos)" xml:space="preserve"><value>Zones they supervise (see all their follow-ups)</value></data>
   <data name="Guardar zonas" xml:space="preserve"><value>Save zones</value></data>
+  <data name="Zonas, grupos y ministerios" xml:space="preserve"><value>Zones, groups and ministries</value></data>
+  <data name="Hoy" xml:space="preserve"><value>Today</value></data>
+  <data name="hace {0} días" xml:space="preserve"><value>{0} days ago</value></data>
+  <data name="de {0} en total" xml:space="preserve"><value>of {0} in total</value></data>
+  <data name="Antes del registro" xml:space="preserve"><value>Before records began</value></data>
+  <data name="fecha aproximada" xml:space="preserve"><value>approximate date</value></data>
+  <data name="No está en ninguna zona, grupo ni ministerio." xml:space="preserve"><value>Not in any zone, group or ministry.</value></data>
+  <data name="Nadie tiene a esta persona a su cargo." xml:space="preserve"><value>Nobody has this person in their care.</value></data>
+  <data name="Lista del pastor" xml:space="preserve"><value>Pastor's list</value></data>
+  <data name="De baja" xml:space="preserve"><value>Inactive</value></data>
+  <data name="Alta como {0}" xml:space="preserve"><value>Registered as {0}</value></data>
+  <data name="Pasa de {0} a {1}" xml:space="preserve"><value>Moves from {0} to {1}</value></data>
+  <data name="Baja" xml:space="preserve"><value>Deactivated</value></data>
+  <data name="Vuelve a estar activo ({0})" xml:space="preserve"><value>Active again ({0})</value></data>
+  <data name="Entra en {0}" xml:space="preserve"><value>Joins {0}</value></data>
+  <data name="Sale de {0}" xml:space="preserve"><value>Leaves {0}</value></data>
+  <data name="Empieza a ser líder" xml:space="preserve"><value>Becomes a leader</value></data>
+  <data name="Deja de ser líder" xml:space="preserve"><value>Stops being a leader</value></data>
+  <data name="Llega a la iglesia" xml:space="preserve"><value>Arrives at the church</value></data>
+  <data name="Bautismo" xml:space="preserve"><value>Baptism</value></data>
+  <data name="por" xml:space="preserve"><value>by</value></data>
+  <data name="Trayectoria" xml:space="preserve"><value>Journey</value></data>
+  <data name="Cómo ha avanzado desde que llegó: estados, grupos y seguimientos." xml:space="preserve"><value>How they have progressed since arriving: stages, groups and follow-ups.</value></data>
+  <data name="En su estado desde" xml:space="preserve"><value>In current stage since</value></data>
+  <data name="En la iglesia desde" xml:space="preserve"><value>At the church since</value></data>
+  <data name="Seguimientos (últimos 90 días)" xml:space="preserve"><value>Follow-ups (last 90 days)</value></data>
+  <data name="Dónde está ahora" xml:space="preserve"><value>Where they are now</value></data>
+  <data name="Quién le hace seguimiento" xml:space="preserve"><value>Who follows them up</value></data>
+  <data name="Línea de tiempo" xml:space="preserve"><value>Timeline</value></data>
+  <data name="Todavía no hay nada registrado." xml:space="preserve"><value>Nothing recorded yet.</value></data>
+  <data name="Zonas que supervisa" xml:space="preserve"><value>Zones they supervise</value></data>
+  <data name="Grupos que lidera" xml:space="preserve"><value>Groups they lead</value></data>
+  <data name="Ministerios que lidera" xml:space="preserve"><value>Ministries they lead</value></data>
+  <data name="Ve todos los seguimientos de la zona, sin poder modificarlos." xml:space="preserve"><value>Sees all the zone's follow-ups, without being able to change them.</value></data>
+  <data name="Las personas del grupo quedan a su cargo: las ve en su lista y gestiona su seguimiento." xml:space="preserve"><value>The group's people are in their care: they see them in their list and manage their follow-up.</value></data>
+  <data name="Las personas del ministerio quedan a su cargo: las ve en su lista y gestiona su seguimiento." xml:space="preserve"><value>The ministry's people are in their care: they see them in their list and manage their follow-up.</value></data>
+  <data name="Este líder no lidera ninguna zona, grupo ni ministerio. Para que cuenten, regístralo en Líderes con la zona, grupo o ministerio que lidera." xml:space="preserve"><value>This leader doesn't lead any zone, group or ministry. To make them count, register them in Leaders with the zone, group or ministry they lead.</value></data>
+  <data name="Cada líder ve y gestiona el seguimiento de sus personas a cargo, de las personas de los grupos y ministerios que lidera y de las que le asignes aquí. Si además le activas una zona que lidera, pasa a supervisarla: verá todos los seguimientos de esa zona (sin poder modificarlos). Los pastores siempre ven todo." xml:space="preserve"><value>Each leader sees and manages the follow-up of the people in their care, of the people in the groups and ministries they lead, and of those you assign here. If you also enable a zone they lead, they supervise it: they'll see all that zone's follow-ups (without being able to change them). Pastors always see everything.</value></data>
   <data name="Lista de personas asignadas" xml:space="preserve"><value>Assigned people list</value></data>
   <data name="Persona" xml:space="preserve"><value>Person</value></data>
   <data name="Motivo / campaña" xml:space="preserve"><value>Reason / campaign</value></data>
@@ -3059,4 +3115,80 @@
   <data name="vs. año anterior" xml:space="preserve"><value>vs. last year</value></data>
   <data name="zonas" xml:space="preserve"><value>zones</value></data>
   <data name="Zonas con gente" xml:space="preserve"><value>Zones with people</value></data>
+  <!-- Cuentas bancarias (módulo básico) -->
+  <data name="Cuentas bancarias" xml:space="preserve"><value>Bank accounts</value></data>
+  <data name="Cuentas de la iglesia" xml:space="preserve"><value>Church accounts</value></data>
+  <data name="Añadir cuenta" xml:space="preserve"><value>Add account</value></data>
+  <data name="Cuentas desde las que la iglesia paga los gastos de &quot;Cuenta Congregacional&quot;." xml:space="preserve"><value>Accounts the church pays "Congregational Account" expenses from.</value></data>
+  <data name="Titular" xml:space="preserve"><value>Account holder</value></data>
+  <data name="Cuentas propias de miembros" xml:space="preserve"><value>Members' own accounts</value></data>
+  <data name="Añadir IBAN de miembro" xml:space="preserve"><value>Add member IBAN</value></data>
+  <data name="IBAN al que devolver a un miembro lo que pagó de su bolsillo (gastos con &quot;Cuenta Propia&quot;). También se guarda al registrar el gasto." xml:space="preserve"><value>IBAN to refund a member who paid out of pocket ("Own Account" expenses). It is also saved when the expense is recorded.</value></data>
+  <data name="Nombre de la cuenta" xml:space="preserve"><value>Account name</value></data>
+  <data name="Ej: Cuenta principal" xml:space="preserve"><value>e.g. Main account</value></data>
+  <data name="BIC / SWIFT" xml:space="preserve"><value>BIC / SWIFT</value></data>
+  <data name="Solo para la sede {0}" xml:space="preserve"><value>Only for the {0} site</value></data>
+  <data name="Activa (se puede elegir en los gastos)" xml:space="preserve"><value>Active (can be chosen in expenses)</value></data>
+  <data name="IBAN de miembro" xml:space="preserve"><value>Member IBAN</value></data>
+  <data name="Todas" xml:space="preserve"><value>All</value></data>
+  <data name="¿Eliminar cuenta?" xml:space="preserve"><value>Delete account?</value></data>
+  <data name="¿Eliminar el IBAN de {0}?" xml:space="preserve"><value>Delete {0}'s IBAN?</value></data>
+  <data name="IBAN copiado" xml:space="preserve"><value>IBAN copied</value></data>
+  <data name="Copiar IBAN" xml:space="preserve"><value>Copy IBAN</value></data>
+  <data name="No se pudo completar la solicitud. Inténtalo de nuevo." xml:space="preserve"><value>The request could not be completed. Please try again.</value></data>
+  <data name="Cuenta de la iglesia" xml:space="preserve"><value>Church account</value></data>
+  <data name="— Sin indicar —" xml:space="preserve"><value>— Not specified —</value></data>
+  <data name="Añade las cuentas de la iglesia en Cuentas bancarias" xml:space="preserve"><value>Add the church's accounts in Bank accounts</value></data>
+  <data name="IBAN del miembro (para devolverle el dinero)" xml:space="preserve"><value>Member's IBAN (to refund them)</value></data>
+  <data name="Se guarda en su cuenta propia y se rellena solo en sus próximos gastos." xml:space="preserve"><value>It is saved as their own account and filled in automatically on their next expenses.</value></data>
+  <data name="IBAN del miembro" xml:space="preserve"><value>Member's IBAN</value></data>
+  <data name="Roles de servicio" xml:space="preserve"><value>Service roles</value></data>
+  <data name="Roles" xml:space="preserve"><value>Roles</value></data>
+  <data name="Roles por zona, grupo o ministerio" xml:space="preserve"><value>Roles by zone, group or ministry</value></data>
+  <data name="Zona, grupo o ministerio" xml:space="preserve"><value>Zone, group or ministry</value></data>
+  <data name="— Todos —" xml:space="preserve"><value>— All —</value></data>
+  <data name="Nuevo rol" xml:space="preserve"><value>New role</value></data>
+  <data name="Editar rol" xml:space="preserve"><value>Edit role</value></data>
+  <data name="Calendario:" xml:space="preserve"><value>Calendar:</value></data>
+  <data name="Orden" xml:space="preserve"><value>Order</value></data>
+  <data name="Ninguno" xml:space="preserve"><value>None</value></data>
+  <data name="Todavía no hay roles." xml:space="preserve"><value>There are no roles yet.</value></data>
+  <data name="Cada rol pertenece a una zona, grupo o ministerio. Un mismo nombre en dos ministerios son dos roles distintos, cada uno con sus personas." xml:space="preserve"><value>Each role belongs to a zone, group or ministry. The same name in two ministries means two different roles, each with its own people.</value></data>
+  <data name="en qué calendario de servicios sale el rol. «Ninguno» si no hace falta turnarlo." xml:space="preserve"><value>which service calendar the role appears in. &quot;None&quot; if it does not need a rota.</value></data>
+  <data name="Las personas se asignan a los roles en la pantalla de cada ministerio (Servicios), donde también se pueden crear roles." xml:space="preserve"><value>People are assigned to roles on each ministry&apos;s screen (Services), where roles can also be created.</value></data>
+  <data name="Los cultos piden roles en Ajustes → Servicios." xml:space="preserve"><value>Services request roles in Settings → Services.</value></data>
+  <data name="El ámbito no se puede cambiar: las personas con este rol pertenecen a él." xml:space="preserve"><value>The scope cannot be changed: the people with this role belong to it.</value></data>
+  <data name="Orden de las columnas del calendario." xml:space="preserve"><value>Order of the calendar columns.</value></data>
+  <data name="¿Eliminar el rol «{0}»?" xml:space="preserve"><value>Delete the role &quot;{0}&quot;?</value></data>
+  <data name="Se quitará a las {0} personas que lo tienen." xml:space="preserve"><value>It will be removed from the {0} people who have it.</value></data>
+  <data name="Elige una zona, grupo o ministerio." xml:space="preserve"><value>Choose a zone, group or ministry.</value></data>
+  <data name="Hay roles escritos antes del catálogo de roles que no se han podido vincular. Edítalos y elige el rol bueno: hasta entonces no salen en el calendario." xml:space="preserve"><value>Some roles were typed before the role catalogue and could not be linked. Edit them and choose the right role: until then they do not appear in the calendar.</value></data>
+  <data name="Los roles salen del catálogo de" xml:space="preserve"><value>Roles come from the catalogue in</value></data>
+  <data name="Ajustes → Roles" xml:space="preserve"><value>Settings → Roles</value></data>
+  <data name="Ajustes → Servicios" xml:space="preserve"><value>Settings → Services</value></data>
+  <data name="El calendario de cada rol decide en qué calendario de servicios aparece." xml:space="preserve"><value>Each role&apos;s calendar decides which service calendar it appears in.</value></data>
+  <data name="Crear un rol nuevo" xml:space="preserve"><value>Create a new role</value></data>
+  <data name="Crear rol" xml:space="preserve"><value>Create role</value></data>
+  <data name="{0} personas" xml:space="preserve"><value>{0} people</value></data>
+  <data name="Sin vincular" xml:space="preserve"><value>Not linked</value></data>
+  <data name="Nadie tiene este rol todavía." xml:space="preserve"><value>Nobody has this role yet.</value></data>
+  <data name="Este rol se escribió a mano como «{0}». Elige el rol del catálogo que le corresponde." xml:space="preserve"><value>This role was typed by hand as &quot;{0}&quot;. Choose the matching role from the catalogue.</value></data>
+  <data name="Elige un rol de la lista." xml:space="preserve"><value>Choose a role from the list.</value></data>
+  <data name="Añadir rol" xml:space="preserve"><value>Add role</value></data>
+  <data name="General" xml:space="preserve"><value>General</value></data>
+  <data name="Roles del ministerio" xml:space="preserve"><value>Ministry roles</value></data>
+  <data name="(puede tener varios)" xml:space="preserve"><value>(can have several)</value></data>
+  <data name="Crear un rol nuevo en este ministerio" xml:space="preserve"><value>Create a new role in this ministry</value></data>
+  <data name="¿Quitar a {0} del ministerio? Perderá sus roles en él." xml:space="preserve"><value>Remove {0} from the ministry? They will lose their roles in it.</value></data>
+  <data name="Roles de {0}" xml:space="preserve"><value>Roles of {0}</value></data>
+  <data name="Marca al menos un rol." xml:space="preserve"><value>Tick at least one role.</value></data>
+  <data name="Este ministerio todavía no tiene roles. Créalo aquí abajo." xml:space="preserve"><value>This ministry has no roles yet. Create one below.</value></data>
+  <data name="desactivado" xml:space="preserve"><value>inactive</value></data>
+  <data name="Miembro quitado del ministerio." xml:space="preserve"><value>Member removed from the ministry.</value></data>
+  <data name="Guardando..." xml:space="preserve"><value>Saving...</value></data>
+  <data name="Se reparte primero entre quienes menos han servido. Nadie sirve dos veces el mismo día, y quien sirvió la semana anterior pasa detrás si hay otra persona disponible (también mirando los calendarios guardados)." xml:space="preserve"><value>Turns go first to those who have served least. Nobody serves twice on the same day, and whoever served the previous week goes to the back if someone else is available (saved calendars included).</value></data>
+  <data name="Los roles se crean en" xml:space="preserve"><value>Roles are created in</value></data>
+  <data name="(cada uno dice en qué calendario sale), el culto los pide en" xml:space="preserve"><value>(each one says which calendar it appears in), the service requests them in</value></data>
+  <data name="y las personas se asignan a sus roles en la pantalla de cada ministerio." xml:space="preserve"><value>and people are assigned to their roles on each ministry&apos;s screen.</value></data>
+  <data name="Es un rol más del ministerio de Alabanza: dáselo a quien pueda ministrar." xml:space="preserve"><value>It is just another role of the Worship ministry: give it to whoever can lead.</value></data>
 </root>

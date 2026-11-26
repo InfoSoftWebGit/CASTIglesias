@@ -24,20 +24,57 @@ namespace CapaDatos
                 .ToList();
         }
 
-        /// Nombres de miembros con es_ministra='Si' (para la fila Ministra en Alabanza)
-        public List<string> ObtenerMinistrasMiembros(int sedeId)
+        /// <summary>
+        /// Personas activas que tienen cada rol, ordenadas por nombre (es el orden base
+        /// de la rotación). Clave = ID del rol.
+        /// </summary>
+        public Dictionary<int, List<(int Id, string Nombre)>> ObtenerCandidatosPorRoles(IEnumerable<int> idsRoles)
         {
-            var q = (from zgm in _context.Miembros_Zona_Grupo_Ministerio
-                     join m in _context.Miembros on zgm.ID_miembro equals m.id_miembro
-                     where (zgm.ID_sede == sedeId || sedeId == 1000)
-                           && zgm.es_ministra == "Si"
-                           && m.miembro_activo == "Si"
-                     select new { zgm.ID_miembro, m.nombre_miembro, m.apellidos_miembro })
-                    .ToList();
+            var ids = idsRoles.Distinct().ToList();
+            var raw = (from mr in _context.MiembroRoles
+                       join m in _context.Miembros on mr.ID_miembro equals m.id_miembro
+                       where ids.Contains(mr.ID_rol) && m.miembro_activo != "No"
+                       select new { mr.ID_rol, m.id_miembro, m.nombre_miembro, m.apellidos_miembro })
+                      .AsNoTracking()
+                      .ToList();
 
-            return q.GroupBy(x => x.ID_miembro)
-                    .Select(g => NombreCorto(g.First().nombre_miembro, g.First().apellidos_miembro))
-                    .ToList();
+            return raw
+                .GroupBy(x => x.ID_rol)
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.GroupBy(x => x.id_miembro)
+                          .Select(p => (p.Key, NombreCorto(p.First().nombre_miembro, p.First().apellidos_miembro)))
+                          .OrderBy(p => p.Item2, StringComparer.CurrentCultureIgnoreCase)
+                          .ThenBy(p => p.Key)
+                          .ToList());
+        }
+
+        /// <summary>
+        /// Quién ha servido entre dos fechas en los calendarios guardados de la sede.
+        /// No cuenta los calendarios que se van a sustituir (mismo culto y tipo que se
+        /// solapan con el que se genera), porque al guardar desaparecen.
+        /// </summary>
+        public List<(DateTime Fecha, int IdMiembro)> ObtenerServidos(int sedeId, DateTime desde, DateTime hasta,
+                                                                    int idCultoExcluir, int tipoExcluir,
+                                                                    DateTime iniExcluir, DateTime finExcluir)
+        {
+            var calendarios = _context.CalendariosServicio.AsNoTracking()
+                .Where(c => (sedeId == Sedes.TodasLasSedes || c.ID_sede == sedeId)
+                            && c.fecha_inicio <= hasta && c.fecha_fin >= desde)
+                .Where(c => !(c.id_culto == idCultoExcluir && c.tipo_calendario == tipoExcluir
+                              && c.fecha_inicio <= finExcluir && c.fecha_fin >= iniExcluir))
+                .Select(c => c.ID)
+                .ToList();
+
+            if (!calendarios.Any()) return new List<(DateTime, int)>();
+
+            return _context.CalendarioServicioAsignaciones.AsNoTracking()
+                .Where(a => calendarios.Contains(a.ID_calendario) && a.ID_miembro != null
+                            && a.fecha >= desde && a.fecha <= hasta)
+                .Select(a => new { a.fecha, a.ID_miembro })
+                .AsEnumerable()
+                .Select(a => (a.fecha.Date, a.ID_miembro!.Value))
+                .ToList();
         }
 
         /// Nombres de las zonas para la rotación de Viernes en Alabanza
@@ -51,81 +88,32 @@ namespace CapaDatos
                 .ToList();
         }
 
-        // Devuelve un diccionario rol → lista de nombres de miembros activos con ese rol_servicio
-        public Dictionary<string, List<string>> ObtenerMiembrosPorRol(int sedeId, List<string> roles)
-        {
-            var result = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-
-            if (!roles.Any())
-                return result;
-
-            // Se trae a memoria primero para comparar con OrdinalIgnoreCase,
-            // evitando dependencias de la collation de MySQL.
-            // Usamos != "No" en lugar de == "Si" para incluir miembros con NULL
-            // (registros anteriores a que se añadiera la columna miembro_activo).
-            var raw = (from zgm in _context.Miembros_Zona_Grupo_Ministerio
-                       join m in _context.Miembros on zgm.ID_miembro equals m.id_miembro
-                       where (zgm.ID_sede == sedeId || sedeId == 1000)
-                             && zgm.rol_servicio != null
-                             && zgm.rol_servicio != ""
-                             && m.miembro_activo != "No"
-                       select new
-                       {
-                           zgm.ID_miembro,
-                           Rol = zgm.rol_servicio!,
-                           m.nombre_miembro,
-                           m.apellidos_miembro
-                       })
-                      .ToList()
-                      .Where(x => roles.Contains(x.Rol, StringComparer.OrdinalIgnoreCase))
-                      .ToList();
-
-            // Deduplicar: mismo miembro + mismo rol = una sola entrada
-            var dedup = raw
-                .GroupBy(x => new { x.ID_miembro, RolNorm = x.Rol.ToLowerInvariant() })
-                .Select(g => g.First())
-                .ToList();
-
-            foreach (var item in dedup)
-            {
-                // Usar el nombre de rol tal como viene de la lista de requerimientos
-                var rolKey = roles.FirstOrDefault(r =>
-                    string.Equals(r, item.Rol, StringComparison.OrdinalIgnoreCase)) ?? item.Rol;
-
-                if (!result.ContainsKey(rolKey))
-                    result[rolKey] = new List<string>();
-                result[rolKey].Add(NombreCorto(item.nombre_miembro, item.apellidos_miembro));
-            }
-
-            return result;
-        }
-
         #region Calendarios guardados
 
-        /// <summary>
-        /// Candidatos para cubrir un rol: los miembros activos que sirven en él.
-        /// </summary>
-        /// <remarks>
-        /// Devuelve también el ID, a diferencia de ObtenerMiembrosPorRol: al sustituir a
-        /// una persona se elige de una lista concreta y ahí sí conviene guardar a quién.
-        /// </remarks>
-        public List<(int Id, string Nombre)> ObtenerCandidatosPorRol(int sedeId, string rol)
-        {
-            var raw = (from zgm in _context.Miembros_Zona_Grupo_Ministerio
-                       join m in _context.Miembros on zgm.ID_miembro equals m.id_miembro
-                       where (zgm.ID_sede == sedeId || sedeId == 1000)
-                             && zgm.rol_servicio != null
-                             && zgm.rol_servicio != ""
-                             && m.miembro_activo != "No"
-                       select new { zgm.ID_miembro, Rol = zgm.rol_servicio!, m.nombre_miembro, m.apellidos_miembro })
-                      .ToList()
-                      .Where(x => string.Equals(x.Rol, rol, StringComparison.OrdinalIgnoreCase))
-                      .GroupBy(x => x.ID_miembro)
-                      .Select(g => (g.Key, NombreCorto(g.First().nombre_miembro, g.First().apellidos_miembro)))
-                      .OrderBy(x => x.Item2)
-                      .ToList();
+        /// <summary>Candidatos para cubrir un rol: los miembros activos que lo tienen.</summary>
+        public List<(int Id, string Nombre)> ObtenerCandidatosPorRol(int idRol) =>
+            ObtenerCandidatosPorRoles(new[] { idRol }).TryGetValue(idRol, out var l) ? l : new();
 
-            return raw;
+        /// <summary>
+        /// Candidatos de un hueco guardado antes del catálogo de roles (sin ID_rol):
+        /// se busca el rol por su nombre en la sede.
+        /// </summary>
+        public List<(int Id, string Nombre)> ObtenerCandidatosPorNombreRol(int sedeId, string rol)
+        {
+            var ids = _context.RolesServicio.AsNoTracking()
+                .Where(r => sedeId == Sedes.TodasLasSedes || r.ID_sede == sedeId)
+                .Select(r => new { r.ID, r.Nombre })
+                .AsEnumerable()
+                .Where(r => string.Equals(r.Nombre.Trim(), rol.Trim(), StringComparison.OrdinalIgnoreCase))
+                .Select(r => r.ID)
+                .ToList();
+
+            return ObtenerCandidatosPorRoles(ids)
+                .SelectMany(kv => kv.Value)
+                .GroupBy(p => p.Id)
+                .Select(g => g.First())
+                .OrderBy(p => p.Nombre)
+                .ToList();
         }
 
         public List<CalendarioServicio> ListarGuardados(int sedeId)

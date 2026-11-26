@@ -74,7 +74,8 @@ namespace CapaPresentaciónAdmin.Controllers
         // sin desplegable a quien solo gestiona miembros.
         [HttpGet]
         [RequierePermiso(nameof(Permisos.Zonas), nameof(Permisos.Grupos),
-                         nameof(Permisos.Miembros), nameof(Permisos.Proceso))]
+                         nameof(Permisos.Miembros), nameof(Permisos.Proceso),
+                         nameof(Permisos.Simpatizantes), nameof(Permisos.Visitantes))]
         public JsonResult ListarZonas()
         {
             try
@@ -364,41 +365,8 @@ namespace CapaPresentaciónAdmin.Controllers
         ///////////////////////////// APARTADO DE SERVICIOS //////////////////////////////
         #region Servicios
 
-        // Roles musicales para el ministerio de Alabanza.
-        private static readonly string[] RolesAlabanza =
-        {
-            "Vocalista", "Vocalista Principal", "Coro", "Sonidista", "Baterista",
-            "Guitarrista", "Guitarrista Eléctrico", "Bajista", "Pianista"
-        };
-
-        // Roles para el resto de ministerios.
-        private static readonly string[] RolesGenerales =
-        {
-            "Proyección", "Emisión", "Cámara", "Sonidista", "Seguridad/Ugier", "Bienvenida", "Pastoral", "Misionero/a"
-        };
-
-        // Roles para el ministerio de Redes Sociales.
-        private static readonly string[] RolesRedesSociales =
-        {
-            "Reel Semanal", "Publicidad culto de oración",
-            "Publicidad culto dominical", "Resumen de prédica"
-        };
-
-        private static bool EsAlabanzaOSonido(string descripcion) =>
-            !string.IsNullOrWhiteSpace(descripcion) &&
-            (descripcion.Trim().Equals("Alabanza",    StringComparison.OrdinalIgnoreCase) ||
-             descripcion.Trim().Equals("Sonido",      StringComparison.OrdinalIgnoreCase));
-
-        private static bool EsRedesSociales(string descripcion) =>
-            !string.IsNullOrWhiteSpace(descripcion) &&
-            descripcion.Contains("Redes", StringComparison.OrdinalIgnoreCase);
-
-        private static string[] RolesParaMinisterio(string descripcion)
-        {
-            if (EsAlabanzaOSonido(descripcion)) return RolesAlabanza;
-            if (EsRedesSociales(descripcion))   return RolesRedesSociales;
-            return RolesGenerales;
-        }
+        // Los roles de cada ministerio están en el catálogo (Ajustes → Roles) y aquí
+        // se pueden crear al vuelo. Un miembro puede tener varios roles.
 
         private static string IconoParaMinisterio(string nombre)
         {
@@ -434,12 +402,13 @@ namespace CapaPresentaciónAdmin.Controllers
 
             ViewBag.IdMinisterio = ministerio.ID;
             ViewBag.NombreMinisterio = ministerio.Descripcion;
-            ViewBag.EsAlabanza = EsAlabanzaOSonido(ministerio.Descripcion);
-            ViewBag.Roles = RolesParaMinisterio(ministerio.Descripcion);
             ViewBag.Icono = IconoParaMinisterio(ministerio.Descripcion);
 
             return View();
         }
+
+        private CN_RolServicio CnRoles =>
+            HttpContext.RequestServices.GetRequiredService<CN_RolServicio>();
 
         [HttpGet]
         [RequierePermiso(nameof(Permisos.Ministerio))]
@@ -448,7 +417,7 @@ namespace CapaPresentaciónAdmin.Controllers
             try
             {
                 int sedeID = ObtenerIdSedeUsuario();
-                var lista = _cnMiembros.ListarMiembrosPorMinisterio(idMinisterio, sedeID);
+                var lista = CnRoles.ListarMiembrosMinisterio(idMinisterio, sedeID);
                 return Json(new { data = lista });
             }
             catch (Exception ex)
@@ -457,23 +426,59 @@ namespace CapaPresentaciónAdmin.Controllers
             }
         }
 
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        [RequierePermiso(nameof(Permisos.MinisterioCrearEditar))]
-        public JsonResult GuardarMiembroServicio(int idMiembro, int idMinisterio, string rol,
-                                                  string esMinistra = "No", int idAsignacion = 0)
+        /// <summary>Roles del ministerio (los desactivados también, para ver los que ya tiene alguien).</summary>
+        [HttpGet]
+        [RequierePermiso(nameof(Permisos.Ministerio))]
+        public JsonResult ListarRolesMinisterio(int idMinisterio)
         {
             try
             {
-                int sedeID = ObtenerIdSedeUsuario();
-                bool ok;
-                string mensaje;
+                var roles = CnRoles.Listar(ObtenerIdSedeUsuario(), AmbitoRol.Ministerio, idMinisterio);
+                return Json(new { success = true, data = roles });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, mensaje = ErrorHelper.Mensaje(ex) });
+            }
+        }
 
-                if (idAsignacion > 0)
-                    ok = _cnMiembros.EditarRolServicio(idAsignacion, rol, esMinistra, sedeID, out mensaje);
-                else
-                    ok = _cnMiembros.AsignarMiembroAServicio(idMiembro, idMinisterio, rol, esMinistra, sedeID, out mensaje);
+        /// <summary>Crea un rol en el ministerio sin salir de la pantalla.</summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [RequierePermiso(nameof(Permisos.MinisterioCrearEditar))]
+        public JsonResult CrearRolMinisterio(int idMinisterio, string nombre, int? tipoCalendario)
+        {
+            try
+            {
+                int id = CnRoles.Guardar(new RolServicio
+                {
+                    Nombre = nombre ?? "",
+                    Tipo_ambito = AmbitoRol.Ministerio,
+                    ID_ambito = idMinisterio,
+                    Tipo_calendario = tipoCalendario is > 0 ? tipoCalendario : null,
+                    Activo = true
+                }, ObtenerIdSedeUsuario(), out string mensaje);
+                return Json(new { success = id > 0, id, mensaje });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, mensaje = ErrorHelper.Mensaje(ex) });
+            }
+        }
 
+        /// <summary>
+        /// Deja al miembro con estos roles en el ministerio. esNuevo = viene de
+        /// "Añadir miembro" (si ya estaba, se avisa en vez de pisar sus roles).
+        /// </summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [RequierePermiso(nameof(Permisos.MinisterioCrearEditar))]
+        public JsonResult GuardarMiembroServicio(int idMiembro, int idMinisterio, List<int> idsRoles, bool esNuevo)
+        {
+            try
+            {
+                bool ok = CnRoles.GuardarRolesMiembro(idMiembro, AmbitoRol.Ministerio, idMinisterio, idsRoles,
+                                                      ObtenerIdSedeUsuario(), esNuevo, out string mensaje);
                 return Json(new { resultado = ok, mensaje });
             }
             catch (Exception ex)
@@ -485,11 +490,11 @@ namespace CapaPresentaciónAdmin.Controllers
         [HttpPost]
         [ValidateAntiForgeryToken]
         [RequierePermiso(nameof(Permisos.MinisterioEliminar))]
-        public JsonResult EliminarMiembroServicio(int idAsignacion)
+        public JsonResult EliminarMiembroServicio(int idMiembro, int idMinisterio)
         {
             try
             {
-                var ok = _cnMiembros.QuitarMiembroDeServicio(idAsignacion, out string mensaje);
+                var ok = CnRoles.QuitarDeMinisterio(idMiembro, idMinisterio, out string mensaje);
                 return Json(new { resultado = ok, mensaje });
             }
             catch (Exception ex)

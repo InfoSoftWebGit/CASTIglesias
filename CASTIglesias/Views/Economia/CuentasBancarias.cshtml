@@ -1,0 +1,424 @@
+@{
+    ViewData["Title"] = L["Cuentas bancarias"].Value;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    bool esSedeGlobal = ViewBag.EsSedeGlobal ?? false;
+    string nombreSedeActual = ViewBag.NombreSedeActual ?? "";
+}
+<link rel="stylesheet" href="https://cdn.datatables.net/2.0.3/css/dataTables.bootstrap5.min.css" />
+<link rel="stylesheet" href="https://code.jquery.com/ui/1.14.0/themes/base/jquery-ui.min.css" />
+<style>
+    /* Sugerencias de miembros por encima del modal (Bootstrap lo pone en z-index 1055) */
+    .ui-autocomplete { z-index: 1070 !important; max-height: min(280px, 45vh); overflow-y: auto; overflow-x: hidden; }
+    .iban { font-family: var(--bs-font-monospace); white-space: nowrap; }
+</style>
+
+<ol class="breadcrumb mb-4 mt-4">
+    <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index">@L["Información"]</a></li>
+    <li class="breadcrumb-item">@L["Finanzas"]</li>
+    <li class="breadcrumb-item active">@L["Cuentas bancarias"]</li>
+</ol>
+
+<!-- ══ CUENTAS DE LA IGLESIA ═══════════════════════════════════════════ -->
+<div class="card mb-4">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="fas fa-university me-1"></i> @L["Cuentas de la iglesia"]</span>
+        <button data-permiso="GastosCrearEditar" type="button" class="btn btn-success btn-sm" onclick="abrirModalCuenta()">
+            <i class="fas fa-plus me-1"></i> @L["Añadir cuenta"]
+        </button>
+    </div>
+    <div class="card-body pb-0">
+        <p class="text-muted small mb-2">
+            @L["Cuentas desde las que la iglesia paga los gastos de \"Cuenta Congregacional\"."]
+        </p>
+    </div>
+    <div class="table-responsive">
+        <table id="tablaCuentas" class="table table-bordered table-striped border-top" style="width:100%">
+            <thead>
+                <tr>
+                    <th>@L["Nombre"]</th>
+                    <th>@L["Titular"]</th>
+                    <th>@L["Banco"]</th>
+                    <th>@L["IBAN"]</th>
+                    <th>@L["BIC"]</th>
+                    <th>@L["Sede"]</th>
+                    <th>@L["Estado"]</th>
+                    <th>@L["Acciones"]</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ══ CUENTAS PROPIAS DE MIEMBROS ════════════════════════════════════ -->
+<div class="card mb-4">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="fas fa-user-tag me-1"></i> @L["Cuentas propias de miembros"]</span>
+        <button data-permiso="GastosCrearEditar" type="button" class="btn btn-success btn-sm" onclick="abrirModalMiembro()">
+            <i class="fas fa-plus me-1"></i> @L["Añadir IBAN de miembro"]
+        </button>
+    </div>
+    <div class="card-body pb-0">
+        <p class="text-muted small mb-2">
+            @L["IBAN al que devolver a un miembro lo que pagó de su bolsillo (gastos con \"Cuenta Propia\"). También se guarda al registrar el gasto."]
+        </p>
+    </div>
+    <div class="table-responsive">
+        <table id="tablaMiembros" class="table table-bordered table-striped border-top" style="width:100%">
+            <thead>
+                <tr>
+                    <th>@L["Miembro"]</th>
+                    <th>@L["IBAN"]</th>
+                    <th>@L["Acciones"]</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ══ MODAL: CUENTA DE LA IGLESIA ═══════════════════════════════════ -->
+<div class="modal fade" id="FormModalCuenta" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header text-white" style="background-color: #1E3A8A;">
+                <h5 class="modal-title" id="tituloModalCuenta">@L["Añadir cuenta"]</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="@L["Cerrar"]"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="hdnIdCuenta" value="0" />
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label">@L["Nombre de la cuenta"] <span class="text-danger">*</span></label>
+                        <input type="text" id="txtAlias" class="form-control" maxlength="100" placeholder="@L["Ej: Cuenta principal"]" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">@L["Titular"] <span class="text-danger">*</span></label>
+                        <input type="text" id="txtTitular" class="form-control" maxlength="150" />
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label">@L["IBAN"] <span class="text-danger">*</span></label>
+                        <input type="text" id="txtIban" class="form-control iban" maxlength="42" placeholder="ES00 0000 0000 0000 0000 0000" autocomplete="off" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">@L["BIC / SWIFT"]</label>
+                        <input type="text" id="txtBic" class="form-control iban" maxlength="11" autocomplete="off" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">@L["Banco"]</label>
+                        <input type="text" id="txtBanco" class="form-control" maxlength="100" />
+                    </div>
+                    <div class="col-md-6 d-flex flex-column justify-content-end gap-1">
+                        @if (!esSedeGlobal)
+                        {
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="chkSoloSede">
+                                <label class="form-check-label" for="chkSoloSede">@L["Solo para la sede {0}", nombreSedeActual]</label>
+                            </div>
+                        }
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="chkActiva" checked>
+                            <label class="form-check-label" for="chkActiva">@L["Activa (se puede elegir en los gastos)"]</label>
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">@L["Observaciones"]</label>
+                        <textarea id="txtObservaciones" class="form-control" rows="2" maxlength="500"></textarea>
+                    </div>
+                </div>
+                <div class="mt-3">
+                    <div id="mensajeErrorCuenta" class="alert alert-danger d-none"></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@L["Cerrar"]</button>
+                <button type="button" class="btn btn-primary" onclick="guardarCuenta()">
+                    <i class="fas fa-save me-1"></i> @L["Guardar"]
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ══ MODAL: IBAN DE MIEMBRO ════════════════════════════════════════ -->
+<div class="modal fade" id="FormModalMiembro" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header text-white" style="background-color: #1E3A8A;">
+                <h5 class="modal-title">@L["IBAN de miembro"]</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="@L["Cerrar"]"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label">@L["Miembro"] <span class="text-danger">*</span></label>
+                    <input type="text" id="txtMiembro" class="form-control" placeholder="@L["Escribe el nombre…"]" autocomplete="off" />
+                    <input type="hidden" id="hdnIdMiembro" value="0" />
+                </div>
+                <div>
+                    <label class="form-label">@L["IBAN"] <span class="text-danger">*</span></label>
+                    <input type="text" id="txtIbanMiembro" class="form-control iban" maxlength="42" placeholder="ES00 0000 0000 0000 0000 0000" autocomplete="off" />
+                </div>
+                <div class="mt-3">
+                    <div id="mensajeErrorMiembro" class="alert alert-danger d-none"></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@L["Cerrar"]</button>
+                <button type="button" class="btn btn-primary" onclick="guardarIbanMiembro()">
+                    <i class="fas fa-save me-1"></i> @L["Guardar"]
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section scripts {
+    <script src="https://cdn.datatables.net/2.0.3/js/dataTables.min.js"></script>
+    <script src="https://cdn.datatables.net/2.0.3/js/dataTables.bootstrap5.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@@11"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gasparesganga-jquery-loading-overlay@@2.1.7/dist/loadingoverlay.min.js"></script>
+    <script src="https://code.jquery.com/ui/1.14.0/jquery-ui.min.js"></script>
+
+    <script>
+        // Se AMPLÍA window.T (ya declarado en el layout): una segunda declaración
+        // "const T" lanzaría SyntaxError y tumbaría este bloque entero.
+        window.T = Object.assign(window.T || {}, {
+            anadirCuenta:      @Json.Serialize(L["Añadir cuenta"].Value),
+            editarCuenta:      @Json.Serialize(L["Editar cuenta"].Value),
+            activa:            @Json.Serialize(L["Activa"].Value),
+            inactiva:          @Json.Serialize(L["Inactiva"].Value),
+            todasSedes:        @Json.Serialize(L["Todas"].Value),
+            eliminarCuenta:    @Json.Serialize(L["¿Eliminar cuenta?"].Value),
+            eliminarIban:      @Json.Serialize(L["¿Eliminar el IBAN de {0}?"].Value),
+            siEliminar:        @Json.Serialize(L["Sí, eliminar"].Value),
+            cancelar:          @Json.Serialize(L["Cancelar"].Value),
+            eliminado:         @Json.Serialize(L["Eliminado"].Value),
+            error:             @Json.Serialize(L["Error"].Value),
+            copiado:           @Json.Serialize(L["IBAN copiado"].Value),
+            guardado:          @Json.Serialize(L["Guardado"].Value),
+            copiar:            @Json.Serialize(L["Copiar IBAN"].Value),
+            editar:            @Json.Serialize(L["Editar"].Value),
+            eliminar:          @Json.Serialize(L["Eliminar"].Value),
+            seleccionaMiembro: @Json.Serialize(L["Selecciona un miembro de la lista."].Value),
+            errorSolicitud:    @Json.Serialize(L["No se pudo completar la solicitud. Inténtalo de nuevo."].Value)
+        });
+
+        const urlListarCuentas   = '@Url.Action("ListarCuentasBancarias", "Economia")';
+        const urlListarMiembros  = '@Url.Action("ListarCuentasMiembros",  "Economia")';
+        const urlGuardarCuenta   = '@Url.Action("GuardarCuentaBancaria",  "Economia")';
+        const urlGuardarIban     = '@Url.Action("GuardarIbanMiembro",     "Economia")';
+        const urlEliminarCuenta  = '@Url.Action("EliminarCuentaBancaria", "Economia")';
+        const urlBuscar          = '@Url.Action("BuscarMiembros",         "Economia")';
+
+        const headerStyle = { 'background-color': '#1E3A8A', 'color': 'white', 'text-align': 'center' };
+
+        let tablaCuentas, tablaMiembros;
+
+        function escHtml(s) { return $('<div>').text(s || '').html(); }
+
+        // Agrupa el IBAN de cuatro en cuatro mientras se escribe en él
+        function formatearIban(valor) {
+            return (valor || '').replace(/[^0-9a-z]/gi, '').toUpperCase().replace(/(.{4})(?=.)/g, '$1 ');
+        }
+
+        function botonCopiar(iban) {
+            return iban
+                ? `<button type="button" class="btn btn-outline-secondary btn-sm py-0 ms-1 btn-copiar" data-iban="${escHtml(iban)}" title="${escHtml(T.copiar)}"><i class="far fa-copy"></i></button>`
+                : '';
+        }
+
+        function aviso(icono, texto) {
+            Swal.fire({ toast: true, position: 'top-end', icon: icono, title: texto, showConfirmButton: false, timer: 2500, timerProgressBar: true });
+        }
+
+        $(document).ready(function () {
+            tablaCuentas = $("#tablaCuentas").DataTable({
+                responsive: true,
+                ordering: false,
+                language: window.dtLang ? { url: window.dtLang } : {},
+                ajax: { url: urlListarCuentas, type: "GET", dataType: "json", dataSrc: "data" },
+                initComplete: function () { $(this.api().table().header()).css(headerStyle); },
+                columns: [
+                    { data: "alias", render: d => escHtml(d) },
+                    { data: "titular", render: d => escHtml(d) },
+                    { data: "banco", defaultContent: "", render: d => d ? escHtml(d) : '<span class="text-muted">—</span>' },
+                    { data: "iban_formateado", render: (d, t, row) => `<span class="iban">${escHtml(d)}</span>${botonCopiar(row.iban)}` },
+                    { data: "bic", defaultContent: "", render: d => d ? `<span class="iban">${escHtml(d)}</span>` : '<span class="text-muted">—</span>' },
+                    { data: "nombre_sede", defaultContent: "", render: d => d ? escHtml(d) : `<span class="text-muted">${escHtml(T.todasSedes)}</span>` },
+                    {
+                        data: "activa", className: "text-center",
+                        render: d => d ? `<span class="badge bg-success">${escHtml(T.activa)}</span>` : `<span class="badge bg-secondary">${escHtml(T.inactiva)}</span>`
+                    },
+                    {
+                        defaultContent: `<div class="d-flex justify-content-center gap-2">
+                            <button data-permiso="GastosCrearEditar" class="btn btn-warning btn-sm btn-editar"><i class="fas fa-edit"></i></button>
+                            <button data-permiso="GastosEliminar" class="btn btn-danger btn-sm btn-eliminar"><i class="fas fa-trash"></i></button>
+                        </div>`,
+                        orderable: false, searchable: false, width: "100px"
+                    }
+                ]
+            });
+
+            tablaMiembros = $("#tablaMiembros").DataTable({
+                responsive: true,
+                ordering: false,
+                language: window.dtLang ? { url: window.dtLang } : {},
+                ajax: { url: urlListarMiembros, type: "GET", dataType: "json", dataSrc: "data" },
+                initComplete: function () { $(this.api().table().header()).css(headerStyle); },
+                columns: [
+                    { data: "nombre_miembro", render: d => escHtml(d) },
+                    { data: "iban_formateado", render: (d, t, row) => `<span class="iban">${escHtml(d)}</span>${botonCopiar(row.iban)}` },
+                    {
+                        defaultContent: `<div class="d-flex justify-content-center gap-2">
+                            <button data-permiso="GastosCrearEditar" class="btn btn-warning btn-sm btn-editar"><i class="fas fa-edit"></i></button>
+                            <button data-permiso="GastosEliminar" class="btn btn-danger btn-sm btn-eliminar"><i class="fas fa-trash"></i></button>
+                        </div>`,
+                        orderable: false, searchable: false, width: "100px"
+                    }
+                ]
+            });
+
+            // Copiar IBAN al portapapeles (para pegarlo en la banca online)
+            $(document).on("click", ".btn-copiar", function () {
+                navigator.clipboard.writeText($(this).data("iban")).then(() => aviso('success', T.copiado));
+            });
+
+            $("#tablaCuentas tbody").on("click", ".btn-editar", function () {
+                abrirModalCuenta(tablaCuentas.row($(this).closest("tr")).data());
+            });
+            $("#tablaCuentas tbody").on("click", ".btn-eliminar", function () {
+                const d = tablaCuentas.row($(this).closest("tr")).data();
+                confirmarEliminar(T.eliminarCuenta, `${d.alias} · ${d.iban_formateado}`, d.id, tablaCuentas);
+            });
+
+            $("#tablaMiembros tbody").on("click", ".btn-editar", function () {
+                abrirModalMiembro(tablaMiembros.row($(this).closest("tr")).data());
+            });
+            $("#tablaMiembros tbody").on("click", ".btn-eliminar", function () {
+                const d = tablaMiembros.row($(this).closest("tr")).data();
+                confirmarEliminar(fmt(T.eliminarIban, d.nombre_miembro), d.iban_formateado, d.id, tablaMiembros);
+            });
+
+            // Solo se reagrupa si se escribe al final: si se corrige por en medio,
+            // reescribir el valor llevaría el cursor al final.
+            $("#txtIban, #txtIbanMiembro").on("input", function () {
+                if (this.selectionStart === this.value.length) this.value = formatearIban(this.value);
+            }).on("blur", function () {
+                this.value = formatearIban(this.value);
+            });
+
+            $("#txtMiembro").autocomplete({
+                appendTo: 'body',
+                source: (req, resp) => {
+                    $.get(urlBuscar, { busqueda: req.term, tipoBusqueda: 'nombre' }, res => {
+                        resp((res.data || []).map(m => ({
+                            label: `N° ${m.numero_miembro} - ${m.nombre_miembro || ''} ${m.apellidos_miembro || ''}`.trim(),
+                            value: `${m.nombre_miembro || ''} ${m.apellidos_miembro || ''}`.trim(),
+                            id: m.id_miembro
+                        })));
+                    });
+                },
+                minLength: 2,
+                select: (e, ui) => $("#hdnIdMiembro").val(ui.item.id)
+            });
+            $("#txtMiembro").on("input", () => $("#hdnIdMiembro").val(0));
+        });
+
+        function confirmarEliminar(titulo, texto, id, tabla) {
+            Swal.fire({
+                title: titulo, text: texto, icon: "warning", showCancelButton: true,
+                confirmButtonText: T.siEliminar, cancelButtonText: T.cancelar
+            }).then(r => {
+                if (!r.isConfirmed) return;
+                $.post(urlEliminarCuenta, { id }, res => {
+                    if (res.resultado) {
+                        tabla.ajax.reload();
+                        Swal.fire(T.eliminado, res.mensaje, "success");
+                    } else {
+                        Swal.fire(T.error, res.mensaje, "error");
+                    }
+                });
+            });
+        }
+
+        // ══ Cuenta de la iglesia ═══════════════════════════════════════════
+
+        function abrirModalCuenta(d) {
+            $("#hdnIdCuenta").val(d ? d.id : 0);
+            $("#txtAlias").val(d ? d.alias : '');
+            $("#txtTitular").val(d ? d.titular : '');
+            $("#txtIban").val(d ? formatearIban(d.iban) : '');
+            $("#txtBic").val(d ? d.bic : '');
+            $("#txtBanco").val(d ? d.banco : '');
+            $("#txtObservaciones").val(d ? d.observaciones : '');
+            $("#chkSoloSede").prop('checked', !!(d && d.id_sede));
+            $("#chkActiva").prop('checked', d ? d.activa : true);
+            $("#mensajeErrorCuenta").addClass("d-none").text('');
+            $("#tituloModalCuenta").text(d ? T.editarCuenta : T.anadirCuenta);
+            new bootstrap.Modal(document.getElementById("FormModalCuenta")).show();
+        }
+
+        function guardarCuenta() {
+            const payload = {
+                ID:            parseInt($("#hdnIdCuenta").val()) || 0,
+                Alias:         $("#txtAlias").val().trim(),
+                Titular:       $("#txtTitular").val().trim(),
+                iban:          $("#txtIban").val(),
+                BIC:           $("#txtBic").val().trim(),
+                Banco:         $("#txtBanco").val().trim(),
+                Observaciones: $("#txtObservaciones").val().trim(),
+                Activa:        $("#chkActiva").is(':checked'),
+                solo_esta_sede: $("#chkSoloSede").is(':checked')
+            };
+
+            $("#FormModalCuenta .modal-body").LoadingOverlay("show");
+            $.post(urlGuardarCuenta, payload, res => {
+                $("#FormModalCuenta .modal-body").LoadingOverlay("hide");
+                if (res.resultado) {
+                    bootstrap.Modal.getInstance(document.getElementById("FormModalCuenta")).hide();
+                    tablaCuentas.ajax.reload();
+                    aviso('success', res.mensaje);
+                } else {
+                    $("#mensajeErrorCuenta").removeClass("d-none").text(res.mensaje);
+                }
+            }).fail(() => {
+                $("#FormModalCuenta .modal-body").LoadingOverlay("hide");
+                $("#mensajeErrorCuenta").removeClass("d-none").text(T.errorSolicitud);
+            });
+        }
+
+        // ══ IBAN de miembro ════════════════════════════════════════════════
+
+        function abrirModalMiembro(d) {
+            $("#hdnIdMiembro").val(d ? d.id_miembro : 0);
+            // El miembro de una cuenta ya creada no se cambia: se cambia su IBAN
+            $("#txtMiembro").val(d ? d.nombre_miembro : '').prop('readonly', !!d);
+            $("#txtIbanMiembro").val(d ? formatearIban(d.iban) : '');
+            $("#mensajeErrorMiembro").addClass("d-none").text('');
+            new bootstrap.Modal(document.getElementById("FormModalMiembro")).show();
+        }
+
+        function guardarIbanMiembro() {
+            const idMiembro = parseInt($("#hdnIdMiembro").val()) || 0;
+            if (idMiembro === 0) {
+                $("#mensajeErrorMiembro").removeClass("d-none").text(T.seleccionaMiembro);
+                return;
+            }
+
+            $("#FormModalMiembro .modal-body").LoadingOverlay("show");
+            $.post(urlGuardarIban, { id_miembro: idMiembro, iban: $("#txtIbanMiembro").val() }, res => {
+                $("#FormModalMiembro .modal-body").LoadingOverlay("hide");
+                if (res.resultado) {
+                    bootstrap.Modal.getInstance(document.getElementById("FormModalMiembro")).hide();
+                    tablaMiembros.ajax.reload();
+                    aviso('success', res.mensaje || T.guardado);
+                } else {
+                    $("#mensajeErrorMiembro").removeClass("d-none").text(res.mensaje);
+                }
+            }).fail(() => {
+                $("#FormModalMiembro .modal-body").LoadingOverlay("hide");
+                $("#mensajeErrorMiembro").removeClass("d-none").text(T.errorSolicitud);
+            });
+        }
+    </script>
+}

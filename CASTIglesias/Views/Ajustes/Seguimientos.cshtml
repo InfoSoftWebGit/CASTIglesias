@@ -29,7 +29,7 @@
     </ol>
 
     <p class="text-muted small">
-        @L["Cada líder ve y gestiona solo el seguimiento de sus personas a cargo y de las que le asignes aquí. Si además le activas una zona que lidera, pasa a supervisarla: verá todos los seguimientos de esa zona (sin poder modificarlos). Los pastores siempre ven todo."]
+        @L["Cada líder ve y gestiona el seguimiento de sus personas a cargo, de las personas de los grupos y ministerios que lidera y de las que le asignes aquí. Si además le activas una zona que lidera, pasa a supervisarla: verá todos los seguimientos de esa zona (sin poder modificarlos). Los pastores siempre ven todo."]
     </p>
 
     <div class="row">
@@ -57,7 +57,7 @@
                         <thead>
                             <tr>
                                 <th>@L["Líder"]</th>
-                                <th>@L["Zonas"]</th>
+                                <th>@L["Zonas, grupos y ministerios"]</th>
                                 <th class="text-center">@L["Asignados"]</th>
                             </tr>
                         </thead>
@@ -100,14 +100,27 @@
 
                         <hr />
 
-                        <!-- Zonas -->
-                        <h6 class="mb-2">@L["Zonas que supervisa (ve todos sus seguimientos)"]</h6>
-                        <div id="listaZonas" class="mb-2"></div>
-                        <div id="sinZonas" class="alert alert-warning small py-2" style="display:none;">
-                            @L["Este líder no lidera ninguna zona. Para que pueda supervisar una, regístralo en Líderes con esa zona y sin grupo ni ministerio."]
+                        <!-- Zonas, grupos y ministerios que lidera -->
+                        <div id="bloqueZonas" class="mb-3">
+                            <h6 class="mb-1"><i class="fas fa-map-marked-alt me-1"></i>@L["Zonas que supervisa"]</h6>
+                            <div class="form-text mt-0 mb-2">@L["Ve todos los seguimientos de la zona, sin poder modificarlos."]</div>
+                            <div id="listaZonas"></div>
                         </div>
-                        <button id="btnGuardarZonas" class="btn btn-primary btn-sm">
-                            <i class="fas fa-save me-1"></i>@L["Guardar zonas"]
+                        <div id="bloqueGrupos" class="mb-3">
+                            <h6 class="mb-1"><i class="fas fa-users me-1"></i>@L["Grupos que lidera"]</h6>
+                            <div class="form-text mt-0 mb-2">@L["Las personas del grupo quedan a su cargo: las ve en su lista y gestiona su seguimiento."]</div>
+                            <div id="listaGrupos"></div>
+                        </div>
+                        <div id="bloqueMinisterios" class="mb-3">
+                            <h6 class="mb-1"><i class="fas fa-hands-helping me-1"></i>@L["Ministerios que lidera"]</h6>
+                            <div class="form-text mt-0 mb-2">@L["Las personas del ministerio quedan a su cargo: las ve en su lista y gestiona su seguimiento."]</div>
+                            <div id="listaMinisterios"></div>
+                        </div>
+                        <div id="sinAmbitos" class="alert alert-warning small py-2" style="display:none;">
+                            @L["Este líder no lidera ninguna zona, grupo ni ministerio. Para que cuenten, regístralo en Líderes con la zona, grupo o ministerio que lidera."]
+                        </div>
+                        <button id="btnGuardarAmbitos" class="btn btn-primary btn-sm">
+                            <i class="fas fa-save me-1"></i>@L["Guardar"]
                         </button>
                     </div>
                 </div>
@@ -121,7 +134,7 @@
                             @L["Personas concretas a las que este líder debe hacer seguimiento (por ejemplo, de una campaña), además de sus personas a cargo."]
                         </p>
                         <div class="row g-2 align-items-end mb-3">
-                            <div class="col-md-6">
+                            <div class="col-md-5">
                                 <label class="form-label small mb-1">@L["Persona"]</label>
                                 <div class="autocomplete-wrapper">
                                     <input type="text" class="form-control form-control-sm" id="txtBuscarMiembro"
@@ -130,7 +143,12 @@
                                 </div>
                                 <input type="hidden" id="hiddenIdMiembro" value="0" />
                             </div>
-                            <div class="col-md-4">
+                            @* Solo si el líder lleva zonas: en cuál hará el seguimiento *@
+                            <div class="col-md-2" id="colZonaAsignacion" style="display:none;">
+                                <label class="form-label small mb-1" for="cboZonaAsignacion">@L["Zona"]</label>
+                                <select class="form-select form-select-sm" id="cboZonaAsignacion"></select>
+                            </div>
+                            <div class="col-md-3">
                                 <label class="form-label small mb-1">@L["Motivo / campaña"]</label>
                                 <input type="text" class="form-control form-control-sm" id="txtMotivo" maxlength="150"
                                        placeholder="@L["Opcional"]">
@@ -146,6 +164,7 @@
                             <thead>
                                 <tr>
                                     <th>@L["Persona"]</th>
+                                    <th>@L["Zona"]</th>
                                     <th>@L["Motivo / campaña"]</th>
                                     <th>@L["Desde"]</th>
                                     <th></th>
@@ -172,7 +191,10 @@
         segElegirUsuario:      @Json.Serialize(L["-- Sin usuario --"].Value),
         segSeleccionaPersona:  @Json.Serialize(L["Selecciona una persona de la lista."].Value),
         segQuitarAsignado:     @Json.Serialize(L["¿Quitar a esta persona de la lista del líder?"].Value),
-        segError:              @Json.Serialize(L["No se pudo completar la operación."].Value)
+        segError:              @Json.Serialize(L["No se pudo completar la operación."].Value),
+        segPersonas:           @Json.Serialize(L["personas"].Value),
+        segEligeZona:          @Json.Serialize(L["Elige la zona"].Value),
+        segDeBaja:             @Json.Serialize(L["De baja"].Value)
     });
 
     const urls = {
@@ -180,7 +202,7 @@
         buscarLider: '@Url.Action("BuscarLideresSeguimiento", "Ajustes")',
         buscarMiem:  '@Url.Action("BuscarMiembrosSeguimiento", "Ajustes")',
         config:      '@Url.Action("ObtenerConfigSeguimientoLider", "Ajustes")',
-        zonas:       '@Url.Action("GuardarZonasSeguimiento", "Ajustes")',
+        ambitos:     '@Url.Action("GuardarAmbitosSeguimiento", "Ajustes")',
         agregar:     '@Url.Action("AgregarAsignacionSeguimiento", "Ajustes")',
         eliminar:    '@Url.Action("EliminarAsignacionSeguimiento", "Ajustes")',
         vincular:    '@Url.Action("VincularUsuarioSeguimiento", "Ajustes")'
@@ -208,12 +230,28 @@
                 const tr = $('<tr>')
                     .toggleClass('table-active', liderActual === l.id_miembro)
                     .append($('<td>').text((l.nombre_miembro + ' ' + l.apellidos_miembro).trim()))
-                    .append($('<td class="small">').text((l.zonas || []).map(tDato).join(', ') || '—'))
+                    .append($('<td class="small">').append(badgesAmbitos(l.ambitos || [])))
                     .append($('<td class="text-center">').text(l.total_asignados))
                     .on('click', function () { seleccionarLider(l.id_miembro); });
                 tb.append(tr);
             });
         });
+    }
+
+    // Zona = supervisa (gris azulado); grupo y ministerio = personas a cargo
+    const iconosAmbito = { zona: 'fa-map-marked-alt', grupo: 'fa-users', ministerio: 'fa-hands-helping' };
+    const coloresAmbito = { zona: 'bg-info text-dark', grupo: 'bg-primary', ministerio: 'bg-success' };
+
+    function badgesAmbitos(lista) {
+        if (lista.length === 0) return document.createTextNode('—');
+        const cont = $('<span>');
+        lista.forEach(function (a) {
+            $('<span class="badge me-1 mb-1">').addClass(coloresAmbito[a.tipo] || 'bg-secondary')
+                .append($('<i class="fas me-1">').addClass(iconosAmbito[a.tipo] || ''))
+                .append(document.createTextNode(tDato(a.nombre)))
+                .appendTo(cont);
+        });
+        return cont;
     }
 
     // ─── Autocomplete genérico ───────────────────────────────────
@@ -308,19 +346,36 @@
         });
         cbo.val(u ? u.id : 0);
 
-        // Zonas
-        const lz = $('#listaZonas').empty();
-        (d.zonas || []).forEach(function (z) {
-            const id = 'chkZona' + z.id;
-            lz.append(
-                $('<div class="form-check form-check-inline">')
-                    .append($('<input type="checkbox" class="form-check-input chk-zona">').attr('id', id).val(z.id).prop('checked', z.asignada))
-                    .append($('<label class="form-check-label">').attr('for', id).text(tDato(z.nombre)))
-            );
+        // Zonas, grupos y ministerios que lidera
+        const ambitos = d.ambitos || [];
+        [['zona', '#listaZonas', '#bloqueZonas'],
+         ['grupo', '#listaGrupos', '#bloqueGrupos'],
+         ['ministerio', '#listaMinisterios', '#bloqueMinisterios']].forEach(function (t) {
+            const lista = ambitos.filter(function (a) { return a.tipo === t[0]; });
+            const cont = $(t[1]).empty();
+            lista.forEach(function (a) {
+                const id = 'chkAmbito_' + a.tipo + '_' + a.id;
+                cont.append(
+                    $('<div class="form-check form-check-inline">')
+                        .append($('<input type="checkbox" class="form-check-input chk-ambito">')
+                            .attr('id', id).attr('data-tipo', a.tipo).val(a.id).prop('checked', a.activo))
+                        .append($('<label class="form-check-label">').attr('for', id)
+                            .text(tDato(a.nombre))
+                            .append($('<span class="text-muted small ms-1">').text('(' + a.personas + ' ' + T.segPersonas + ')')))
+                );
+            });
+            $(t[2]).toggle(lista.length > 0);
         });
-        const hayZonas = (d.zonas || []).length > 0;
-        $('#sinZonas').toggle(!hayZonas);
-        $('#btnGuardarZonas').toggle(hayZonas);
+        $('#sinAmbitos').toggle(ambitos.length === 0);
+        $('#btnGuardarAmbitos').toggle(ambitos.length > 0);
+
+        // Zonas en las que puede llevar a una persona asignada. Con una sola, se
+        // enseña ya elegida; con ninguna, el selector no aparece.
+        const zonas = d.zonas_asignacion || [];
+        const cbo = $('#cboZonaAsignacion').empty();
+        if (zonas.length > 1) cbo.append($('<option value="">').text(T.segEligeZona));
+        zonas.forEach(z => cbo.append($('<option>').val(z.id).text(tDato(z.nombre))));
+        $('#colZonaAsignacion').toggle(zonas.length > 0);
 
         // Asignados
         pintarAsignados(d.asignados || []);
@@ -330,9 +385,13 @@
         const tb = $('#tbodyAsignados').empty();
         $('#sinAsignados').toggle(lista.length === 0);
         lista.forEach(function (a) {
+            const nombre = $('<td>').text((a.nombre_miembro + ' ' + a.apellidos_miembro).trim());
+            // Una baja no sale en el informe de encargados: que se vea aquí por qué
+            if (a.activo === false) nombre.append($('<span class="badge bg-secondary ms-1">').text(T.segDeBaja));
             tb.append(
                 $('<tr>')
-                    .append($('<td>').text((a.nombre_miembro + ' ' + a.apellidos_miembro).trim()))
+                    .append(nombre)
+                    .append($('<td>').text(a.zona ? tDato(a.zona) : '—'))
                     .append($('<td>').text(a.motivo || '—'))
                     .append($('<td class="small">').text(a.fecha_asignacion ? a.fecha_asignacion.substring(0, 10) : ''))
                     .append($('<td class="text-center">').append(
@@ -342,12 +401,14 @@
         });
     }
 
-    $('#btnGuardarZonas').on('click', function () {
+    $('#btnGuardarAmbitos').on('click', function () {
         if (!liderActual) return;
-        const zonas = $('.chk-zona:checked').map(function () { return parseInt(this.value); }).get();
+        const activos = $('.chk-ambito:checked').map(function () {
+            return { Tipo: $(this).attr('data-tipo'), Id: parseInt(this.value) };
+        }).get();
         $.ajax({
-            url: urls.zonas, type: 'POST', contentType: 'application/json',
-            data: JSON.stringify({ IdMiembro: liderActual, Zonas: zonas }),
+            url: urls.ambitos, type: 'POST', contentType: 'application/json',
+            data: JSON.stringify({ IdMiembro: liderActual, Activos: activos }),
             success: function (res) { toast(res.success, res.mensaje); if (res.success) cargarLideres(); },
             error: function () { toast(false); }
         });
@@ -365,7 +426,10 @@
         if (!liderActual) return;
         const idMiembro = parseInt($('#hiddenIdMiembro').val()) || 0;
         if (idMiembro <= 0) { toast(false, T.segSeleccionaPersona); return; }
-        $.post(urls.agregar, { idLider: liderActual, idMiembro: idMiembro, motivo: $('#txtMotivo').val().trim() }, function (res) {
+        const visibleZona = $('#colZonaAsignacion').is(':visible');
+        const idZona = visibleZona ? (parseInt($('#cboZonaAsignacion').val()) || null) : null;
+        if (visibleZona && !idZona) { toast(false, T.segEligeZona); return; }
+        $.post(urls.agregar, { idLider: liderActual, idMiembro: idMiembro, idZona: idZona, motivo: $('#txtMotivo').val().trim() }, function (res) {
             toast(res.success, res.mensaje);
             if (res.success) {
                 $('#txtBuscarMiembro, #txtMotivo').val('');

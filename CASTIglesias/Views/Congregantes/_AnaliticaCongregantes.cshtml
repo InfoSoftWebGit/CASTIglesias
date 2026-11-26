@@ -253,21 +253,17 @@
         $('anDescargarDatos').addEventListener('click', descargarTodo);
         aplicarRango('12m');
 
-        // Abrir/cerrar: se recuerda por navegador, y los datos se piden la primera vez
-        const claveAbierto = 'analiticaCongregantesAbierto';
+        // Abrir/cerrar: siempre empieza oculto y los datos se piden la primera vez que se abre
         const textoBoton = $('btnAnaliticaMostrar').querySelector('span');
         cuerpo.addEventListener('shown.bs.collapse', () => {
             textoBoton.textContent = T.ocultar;
-            try { localStorage.setItem(claveAbierto, '1'); } catch (e) { }
             if (!cargado) cargar();
         });
         cuerpo.addEventListener('hidden.bs.collapse', () => {
             textoBoton.textContent = T.mostrar;
-            try { localStorage.removeItem(claveAbierto); } catch (e) { }
         });
-        let abrir = false;
-        try { abrir = localStorage.getItem(claveAbierto) === '1'; } catch (e) { }
-        if (abrir) document.addEventListener('DOMContentLoaded', () => bootstrap.Collapse.getOrCreateInstance(cuerpo).show());
+        // Borra el estado "abierto" que guardaban versiones anteriores
+        try { localStorage.removeItem('analiticaCongregantesAbierto'); } catch (e) { }
 
         // ── Carga ──────────────────────────────────────────────────────────
         async function cargar() {

@@ -73,7 +73,6 @@ namespace CapaNegocio
 
         public bool CambiarModuloFinanzas(int idIglesia, bool activo) =>
             _cdPlataforma.CambiarModuloFinanzas(idIglesia, activo);
-
         private static string? CalcularHash(string? valor)
         {
             if (string.IsNullOrEmpty(valor)) return null;

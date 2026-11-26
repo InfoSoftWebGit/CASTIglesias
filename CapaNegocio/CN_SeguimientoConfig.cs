@@ -1,6 +1,7 @@
 using CapaDatos;
 using CapaEntidad;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace CapaNegocio
 {
@@ -40,6 +41,9 @@ namespace CapaNegocio
 
         public List<object> ListarZonas(int sedeID) => _capaDatos.ListarZonas(sedeID);
 
+        /// <summary>Línea de tiempo y resumen de cómo avanza una persona (null si no existe).</summary>
+        public object? ObtenerTrayectoria(int idMiembro) => _capaDatos.ObtenerTrayectoria(idMiembro);
+
         // ── Configuración (pastor) ─────────────────────────────────────────────
 
         public List<object> ListarLideresConfigurados(int sedeID) => _capaDatos.ListarLideresConfigurados(sedeID);
@@ -48,17 +52,23 @@ namespace CapaNegocio
 
         public List<object> ListarUsuariosVinculables(int sedeID) => _capaDatos.ListarUsuariosVinculables(sedeID);
 
-        public bool GuardarZonas(int idMiembroLider, List<int> zonas, out string mensaje)
+        /// <param name="activos">Zonas, grupos y ministerios marcados; el resto se desactiva.</param>
+        public bool GuardarAmbitos(int idMiembroLider, List<CD_SeguimientoConfig.Ambito> activos, out string mensaje)
         {
             if (idMiembroLider <= 0)
             {
                 mensaje = "Debe seleccionar un líder.";
                 return false;
             }
-            return _capaDatos.GuardarZonas(idMiembroLider, zonas, out mensaje);
+            if (activos != null && activos.Any(a => !AmbitoSeguimiento.EsValido(a.Tipo) || a.Id <= 0))
+            {
+                mensaje = "Los datos son inválidos.";
+                return false;
+            }
+            return _capaDatos.GuardarAmbitos(idMiembroLider, activos ?? new(), out mensaje);
         }
 
-        public bool AgregarAsignacion(int idMiembroLider, int idMiembro, string? motivo, out string mensaje)
+        public bool AgregarAsignacion(int idMiembroLider, int idMiembro, int? idZona, string? motivo, out string mensaje)
         {
             if (idMiembroLider <= 0 || idMiembro <= 0)
             {
@@ -70,7 +80,7 @@ namespace CapaNegocio
                 mensaje = "El motivo no puede superar los 150 caracteres.";
                 return false;
             }
-            return _capaDatos.AgregarAsignacion(idMiembroLider, idMiembro, motivo, out mensaje);
+            return _capaDatos.AgregarAsignacion(idMiembroLider, idMiembro, idZona, motivo, out mensaje);
         }
 
         public bool EliminarAsignacion(int id, out string mensaje) => _capaDatos.EliminarAsignacion(id, out mensaje);

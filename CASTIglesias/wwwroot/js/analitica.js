@@ -372,7 +372,7 @@
      *   prefijo,          // prefijo de los id de los controles (p. ej. "as")
      *   panelId, cuerpoId, botonId,
      *   url,              // endpoint JSON
-     *   claveLocal,       // para recordar si estaba abierto
+     *   claveLocal,       // clave antigua de "estaba abierto"; solo se borra (el panel siempre empieza cerrado)
      *   textos: { mostrar, ocultar, cargando, error, rango },
      *   params: () => ({}),        // parámetros extra (turno...)
      *   pintar: datos => {},
@@ -427,16 +427,14 @@
         const texto = boton.querySelector('span');
         cuerpo.addEventListener('shown.bs.collapse', () => {
             texto.textContent = cfg.textos.ocultar;
-            try { localStorage.setItem(cfg.claveLocal, '1'); } catch (e) { }
             if (!cargado) cargar();
         });
         cuerpo.addEventListener('hidden.bs.collapse', () => {
             texto.textContent = cfg.textos.mostrar;
-            try { localStorage.removeItem(cfg.claveLocal); } catch (e) { }
         });
-        let abrir = false;
-        try { abrir = localStorage.getItem(cfg.claveLocal) === '1'; } catch (e) { }
-        if (abrir) document.addEventListener('DOMContentLoaded', () => bootstrap.Collapse.getOrCreateInstance(cuerpo).show());
+        // Los gráficos siempre empiezan ocultos hasta pulsar el botón; se borra
+        // el estado "abierto" que guardaban versiones anteriores.
+        if (cfg.claveLocal) { try { localStorage.removeItem(cfg.claveLocal); } catch (e) { } }
 
         return { cargar, datos: () => ultimo };
     }

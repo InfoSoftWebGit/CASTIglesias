@@ -1,15 +1,26 @@
 ﻿@{
-    ViewData["Title"] = L["Diezmos"].Value;
+    ViewData["Title"] = L["Diezmos y Ofrendas"].Value;
     Layout = "~/Views/Shared/_Layout.cshtml";
 }
 @* <link rel="stylesheet" href="https://cdn.datatables.net/2.0.3/css/dataTables.bootstrap5.min.css" /> *@
 <link href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css" rel="stylesheet" />
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/jqueryui/1.13.2/themes/base/jquery-ui.min.css" />
+<style>
+    /* Sugerencias de miembros y calendario por encima del modal (Bootstrap lo pone en z-index 1055),
+       con altura limitada y scroll propio para que la lista no se salga de la pantalla. */
+    .ui-autocomplete {
+        z-index: 1070 !important;
+        max-height: min(280px, 45vh);
+        overflow-y: auto;
+        overflow-x: hidden;
+    }
+    .ui-datepicker { z-index: 1070 !important; }
+</style>
 
 <partial name="_AvisoFueraDeContabilidad" />
 <ol class="breadcrumb mb-4 mt-4">
     <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index">@L["Información"]</a></li>
-    <li class="breadcrumb-item active">@L["Diezmos"]</li>
+    <li class="breadcrumb-item active">@L["Diezmos y Ofrendas"]</li>
 </ol>
 
 @* Informes y evolución (plegado; se carga al abrirlo). Ver _AnaliticaEconomia. *@
@@ -66,8 +77,8 @@
                 </div>
                 <div class="row g-2">
                     <div class="col-sm-6">
-                        <label class="form-label">@L["Número de miembro"]</label>
-                        <input type="text" class="form-control" id="txtNumeroMiembro" placeholder="@L["Ej: 198"]" autocomplete="off" />
+                        <label class="form-label">@L["Buscar miembro (número o nombre)"]</label>
+                        <input type="text" class="form-control" id="txtNumeroMiembro" placeholder="@L["Ej: 198 o Juan Pérez"]" autocomplete="off" />
                     </div>
                     <div class="col-sm-6">
                         <label class="form-label">@L["Fecha"]<span class="text-danger">*</span></label>
@@ -136,7 +147,8 @@
         // const lanza SyntaxError que tumba este bloque <script> entero.
         window.T = Object.assign(window.T || {}, {
             miembroNoEncontrado:   @Json.Serialize(L["No se encontró un miembro con el Número de Miembro {0}."].Value),
-            numeroMiembroInvalido: @Json.Serialize(L["El valor \"{0}\" no es un número de miembro válido."].Value),
+            miembroNoEncontradoTexto: @Json.Serialize(L["No se encontró ningún miembro que coincida con \"{0}\"."].Value),
+            elegirMiembroLista:    @Json.Serialize(L["Hay varios miembros que coinciden con \"{0}\". Elige uno de la lista de sugerencias."].Value),
             anonimo:                   @Json.Serialize(L["Anónimo"].Value),
             conceptoCantidadInvalidos: @Json.Serialize(L["El concepto y la cantidad deben ser válidos (no cero o vacíos)."].Value),
             eliminarDiezmo:            @Json.Serialize(L["¿Desea eliminar este diezmo?"].Value),
@@ -326,6 +338,49 @@
                 }
             });
 
+            // Buscador del campo "Número o nombre": sugiere miembros tanto si se teclea
+            // el número como el nombre (o nombre y apellidos). Al elegir uno, el campo
+            // queda con su número.
+            $("#txtNumeroMiembro").autocomplete({
+                source: function (request, response) {
+                    const busqueda = request.term.trim();
+                    if (!busqueda || $("#chkAnonimo").is(':checked')) {
+                        return response([]);
+                    }
+                    $.ajax({
+                        url: '@Url.Action("BuscarMiembros", "Economia")',
+                        type: "GET",
+                        dataType: "json",
+                        data: { busqueda: busqueda },
+                        success: function (data) {
+                            response($.map(data.data || [], function (item) {
+                                return {
+                                    label: `N° ${item.numero_miembro} - ${item.nombre_miembro} ${item.apellidos_miembro}`,
+                                    value: item.numero_miembro,
+                                    miembro: item
+                                };
+                            }));
+                        },
+                        error: function () { response([]); }
+                    });
+                },
+                minLength: 1,
+                select: function (event, ui) {
+                    cargarDatosMiembro(ui.item.miembro);
+                    return false;
+                }
+            });
+
+            // La lista de sugerencias cuelga del <body>: si se desplaza el cuerpo del modal
+            // o se cierra, se oculta para que no quede flotando en otro sitio.
+            const camposMiembro = "#txtNumeroMiembro, #txtNombreMiembro, #txtApellidoMiembro";
+            $("#FormModalDiezmos .modal-body").on("scroll", function () {
+                $(camposMiembro).autocomplete("close");
+            });
+            $("#FormModalDiezmos").on("hide.bs.modal", function () {
+                $(camposMiembro).autocomplete("close");
+            });
+
             // 💡 IMPORTANTE: Si un miembro es seleccionado a través del Autocomplete,
             // el campo de Número de Miembro no debería disparar su evento 'blur'
             // porque ya cargamos los datos. Por eso lo revisamos.
@@ -356,12 +411,33 @@
                     return;
                 }
 
-                // Si no es un número, mostramos error y salimos
-                if (isNaN(parseInt(busquedaID))) {
+                // Si no es un número, se busca por nombre/apellidos: si solo hay una
+                // coincidencia se carga; si hay varias, hay que elegir en la lista.
+                if (!/^\d+$/.test(busquedaID)) {
                     NUMERO_MIEMBRO_SELECCIONADO = 0;
-                    $("#txtNombreMiembro").val("");
-                    $("#txtApellidoMiembro").val("");
-                    $("#mensajeError").removeClass("d-none").text(fmt(T.numeroMiembroInvalido, busquedaID));
+                    $("#txtNombreMiembro").val("").prop('readonly', false).removeClass('bg-secondary bg-opacity-10');
+                    $("#txtApellidoMiembro").val("").prop('readonly', false).removeClass('bg-secondary bg-opacity-10');
+                    $.ajax({
+                        url: '@Url.Action("BuscarMiembros", "Economia")',
+                        type: "GET",
+                        dataType: "json",
+                        data: { busqueda: busquedaID },
+                        success: function (data) {
+                            // Si mientras tanto se eligió un miembro de la lista, no se toca nada.
+                            if (NUMERO_MIEMBRO_SELECCIONADO !== 0) return;
+                            const lista = data.data || [];
+                            if (lista.length === 1) {
+                                cargarDatosMiembro(lista[0]);
+                            } else if (lista.length === 0) {
+                                $("#mensajeError").removeClass("d-none").text(fmt(T.miembroNoEncontradoTexto, busquedaID));
+                            } else {
+                                $("#mensajeError").removeClass("d-none").text(fmt(T.elegirMiembroLista, busquedaID));
+                            }
+                        },
+                        error: function () {
+                            $("#mensajeError").removeClass("d-none").text(T.mErrorBuscarMiembroId);
+                        }
+                    });
                     return;
                 }
 

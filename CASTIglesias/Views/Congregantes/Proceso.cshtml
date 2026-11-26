@@ -123,8 +123,8 @@
                         <input type="email" class="form-control" id="txtCorreo_electronico" autocomplete="off">
                     </div>
                     <div class="col-sm-6 mb-3">
-                        <label for="txtTelefonoMovil" class="form-label">@L["Teléfono móvil"]</label>
-                        <input type="number" class="form-control" id="txtTelefonoMovil" autocomplete="off">
+                        <label for="txtTelefonoMovil" class="form-label">@L["Teléfono móvil"] <span class="text-danger">*</span></label>
+                        <input type="number" class="form-control" id="txtTelefonoMovil" autocomplete="off" required oninput="this.classList.remove('is-invalid')">
                     </div>
                     <div class="col-sm-6 mb-3">
                         <label for="txtTelefonoFijo" class="form-label">@L["Teléfono fijo"]</label>
@@ -403,39 +403,6 @@
         </div>
     </div>
 </div>
-<div class="modal fade" id="modalZonagrupoministerioMiembro" tabindex="-1">
-    <div class="modal-dialog modal-xl modal-dialog-scrollable">
-        <div class="modal-content">
-            <div class="modal-header text-white" style="background-color: #1E3A8A;">
-                <h5 class="modal-title">@L["Asignar Zonas / Grupos / Ministerios"]</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <input type="hidden" id="idMiembroZGM">
-                <p class="text-muted small mb-3">@L["Cada fila es un registro independiente. Un miembro puede tener varias filas con distintas combinaciones de zona, grupo y ministerio."]</p>
-                <table class="table table-bordered table-sm align-middle" id="tablaZGM">
-                    <thead class="table-dark">
-                        <tr>
-                            <th>@L["Zona"]</th>
-                            <th>@L["Grupo"]</th>
-                            <th>@L["Ministerio"]</th>
-                            <th style="width:50px;"></th>
-                        </tr>
-                    </thead>
-                    <tbody id="bodyZGM"></tbody>
-                </table>
-                <button type="button" class="btn btn-outline-primary btn-sm mt-1" onclick="agregarFilaZGM()">
-                    <i class="fas fa-plus"></i> @L["Añadir fila"]
-                </button>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@L["Cerrar"]</button>
-                <button type="button" class="btn btn-success" id="btnGuardarZGM">@L["Guardar"]</button>
-            </div>
-        </div>
-    </div>
-</div>
-
 @* Modal de fechas conmemorativas. Va aquí, fuera de .table-responsive, porque ese
    contenedor tiene overflow y recortaría el modal. *@
 @await Html.PartialAsync("_FechasConmemorativas", "Proceso")
@@ -445,6 +412,9 @@
     <script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="https://cdn.jsdelivr.net/npm/gasparesganga-jquery-loading-overlay@2.1.7/dist/loadingoverlay.min.js"></script>
+
+    @* Modal de zonas, grupos y ministerios (común a los cuatro estados) *@
+    @await Html.PartialAsync("_ZonasGruposMinisterios")
 
     @* Columnas que se pueden descargar (comunes a los cuatro listados) *@
     @await Html.PartialAsync("_ColumnasExportacion")
@@ -515,7 +485,8 @@
             noSeAvanzo:          @Json.Serialize(L["No se pudo avanzar el estado."].Value),
             avanzarAMiembroTexto:@Json.Serialize(L["Se guardarán los cambios y el miembro pasará al estado Miembro. Si no tiene número de miembro, se le asignará automáticamente el siguiente disponible."].Value),
             camposObligatorios:  @Json.Serialize(L["Campos obligatorios"].Value),
-            camposObligatoriosTexto:@Json.Serialize(L["Nombre y apellido son obligatorios."].Value)
+            camposObligatoriosTexto:@Json.Serialize(L["Nombre y apellido son obligatorios."].Value),
+            telefonoObligatorio: @Json.Serialize(L["El teléfono móvil es obligatorio."].Value)
         });
 
         var tabladata;
@@ -588,7 +559,7 @@
                                 <button data-permiso="ProcesoCrearEditar" type="button" class="btn btn-primary btn-sm btn-editarMiembro">
                                     <i class="fas fa-pen"></i>
                                 </button>
-                                <button type="button" class="btn btn-info btn-sm btn-abrirModalZonasGruposMinisterios">
+                                <button data-permiso="ProcesoCrearEditar" type="button" class="btn btn-info btn-sm btn-abrirModalZonasGruposMinisterios">
                                     <i class="fas fa-sitemap"></i>
                                 </button>
                                 <button data-permiso="ProcesoEliminar" type="button" class="btn btn-danger btn-sm btn-eliminarMiembro">
@@ -729,7 +700,7 @@
                 $("#txtNombres").val("");
                 $("#txtApellido").val("");
                 $("#txtCorreo_electronico").val("");
-                $("#txtTelefonoMovil").val("");
+                $("#txtTelefonoMovil").val("").removeClass("is-invalid");
                 $("#txtTelefonoFijo").val("");
                 $("#txtEdad").val("");
                 $("#cboSexo").val("");
@@ -787,7 +758,7 @@
                 $("#txtNombres").val(data.nombre_miembro || "");
                 $("#txtApellido").val(data.apellidos_miembro || "");
                 $("#txtCorreo_electronico").val(data.correo_electronico || "");
-                $("#txtTelefonoMovil").val(data.telefono_movil || "");
+                $("#txtTelefonoMovil").val(data.telefono_movil || "").removeClass("is-invalid");
                 $("#txtTelefonoFijo").val(data.telefono_fijo || "");
                 $("#txtEdad").val(data.edad || "");
                 $("#cboSexo").val(data.sexo || "")
@@ -918,6 +889,13 @@
 
         // GUARDAR MIEMBRO (onSuccess opcional para encadenar acciones tras el guardado)
         function GuardarMiembro(onSuccess) {
+            const telefonoMovil = ($("#txtTelefonoMovil").val() || "").trim();
+            $("#txtTelefonoMovil").toggleClass("is-invalid", !telefonoMovil);
+            if (!telefonoMovil) {
+                Swal.fire(T.camposObligatorios, T.telefonoObligatorio, "warning");
+                return;
+            }
+
             let miembroDTO = construirMiembroDTO();
             $.ajax({
                 url: '@Url.Action("RegistrarMiembro", "Congregantes")',
@@ -1011,129 +989,6 @@
                 }
             });
         }
-
-        let opcionesZonas = [];
-        let opcionesGrupos = [];
-        let opcionesMinisterios = [];
-
-        function construirSelectZGM(opciones, campoId, campoNombre, valorSeleccionado, placeholder) {
-            let html = `<select class="form-select form-select-sm"><option value="0">${placeholder}</option>`;
-            opciones.forEach(function (o) {
-                const sel = o[campoId] == valorSeleccionado ? 'selected' : '';
-                const nombre = $('<div>').text(o[campoNombre]).html();
-                html += `<option value="${o[campoId]}" ${sel}>${nombre}</option>`;
-            });
-            html += '</select>';
-            return html;
-        }
-
-        function agregarFilaZGM(idZona, idGrupo, idMinisterio) {
-            idZona = idZona || 0;
-            idGrupo = idGrupo || 0;
-            idMinisterio = idMinisterio || 0;
-
-            const zonaSelect = construirSelectZGM(opcionesZonas, 'iD_zona', 'nombre_zona', idZona, T.mGuionSinZona);
-            const gruposMapeados = opcionesGrupos.map(g => ({
-                ...g,
-                labelGrupo: g.encargados ? `${g.descripcion} (${g.encargados})` : g.descripcion
-            }));
-            const grupoSelect = construirSelectZGM(gruposMapeados, 'iD_grupo', 'labelGrupo', idGrupo, T.mGuionSinGrupo);
-            const ministerioSelect = construirSelectZGM(opcionesMinisterios, 'id', 'descripcion', idMinisterio, T.mGuionSinMinisterio);
-
-            $('#bodyZGM').append(`
-                <tr>
-                    <td>${zonaSelect}</td>
-                    <td>${grupoSelect}</td>
-                    <td>${ministerioSelect}</td>
-                    <td class="text-center">
-                        <button type="button" class="btn btn-danger btn-sm" onclick="$(this).closest('tr').remove()">
-                            <i class="fas fa-trash"></i>
-                        </button>
-                    </td>
-                </tr>
-            `);
-        }
-
-        function abrirModalZonasGruposMinisterios(data) {
-            const idMiembro = data.id_miembro;
-            $('#idMiembroZGM').val(idMiembro);
-            $('#bodyZGM').empty();
-
-            $.LoadingOverlay("show");
-
-            $.when(
-                $.ajax({ url: '/Mantenedor/ListarZonas', type: 'GET' }),
-                $.ajax({ url: '/Mantenedor/ListarGrupos', type: 'GET' }),
-                $.ajax({ url: '/Mantenedor/ListarMinisterios', type: 'GET' }),
-                $.ajax({ url: '/Congregantes/ObtenerMiembrosZonasGruposMinisterios', type: 'GET', data: { idMiembro: idMiembro } })
-            ).done(function (zonasResp, gruposResp, ministeriosResp, zgmResp) {
-                opcionesZonas = zonasResp[0].data || [];
-                opcionesGrupos = gruposResp[0].data || [];
-                opcionesMinisterios = ministeriosResp[0].data || [];
-                const items = zgmResp[0].zonas_grupos_ministerios || [];
-
-                $.LoadingOverlay("hide");
-
-                if (items.length === 0) {
-                    agregarFilaZGM();
-                } else {
-                    items.forEach(function (item) {
-                        agregarFilaZGM(item.iD_zona, item.iD_grupo, item.id_ministerio);
-                    });
-                }
-
-                $('#modalZonagrupoministerioMiembro').modal('show');
-            }).fail(function () {
-                $.LoadingOverlay("hide");
-                Swal.fire(T.error, T.noSeCargaronZGM, "error");
-            });
-        }
-
-        $("#btnGuardarZGM").click(function () {
-            const idMiembro = parseInt($('#idMiembroZGM').val());
-            const lista = [];
-
-            $('#bodyZGM tr').each(function () {
-                const selects = $(this).find('select');
-                lista.push({
-                    ID_miembro: idMiembro,
-                    ID_zona: parseInt($(selects[0]).val()) || 0,
-                    ID_grupo: parseInt($(selects[1]).val()) || 0,
-                    ID_ministerio: parseInt($(selects[2]).val()) || 0,
-                    ID_sede: loggedInSedeID
-                });
-            });
-
-            const hayFilaVacia = lista.some(function (r) {
-                return r.ID_zona === 0 && r.ID_grupo === 0 && r.ID_ministerio === 0;
-            });
-
-            if (hayFilaVacia) {
-                Swal.fire(T.atencion, T.filasVacias, "warning");
-                return;
-            }
-
-            $.ajax({
-                url: '/Congregantes/GuardarZGM',
-                type: 'POST',
-                contentType: 'application/json',
-                data: JSON.stringify(lista),
-                beforeSend: function () { $.LoadingOverlay("show"); },
-                success: function (resp) {
-                    $.LoadingOverlay("hide");
-                    if (resp.resultado) {
-                        Swal.fire(T.guardado, T.asignacionesGuardadas, "success");
-                        $('#modalZonagrupoministerioMiembro').modal('hide');
-                    } else {
-                        Swal.fire(T.error, resp.mensaje, "error");
-                    }
-                },
-                error: function () {
-                    $.LoadingOverlay("hide");
-                    Swal.fire(T.error, T.noSeGuardo, "error");
-                }
-            });
-        });
 
                     // ======================
         // BOTONES DE ESTADO

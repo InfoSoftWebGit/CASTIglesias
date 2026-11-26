@@ -19,6 +19,7 @@ namespace CASTIglesias.Controllers
         private readonly CN_SeguimientoConfig _cnSeguimientoConfig;
         private readonly CN_Seguimiento _cnSeguimiento;
         private readonly CN_Miembros _cnMiembros;
+        private readonly CN_RolServicio _cnRoles;
 
         public AjustesController(CN_ConfigDiezmo cnConfigDiezmo,
             CN_ConfigJovenes cnConfigJovenes,
@@ -30,9 +31,11 @@ namespace CASTIglesias.Controllers
             CN_SeguimientoConfig cnSeguimientoConfig,
             CN_Seguimiento cnSeguimiento,
             CN_Miembros cnMiembros,
+            CN_RolServicio cnRoles,
             CN_Sedes cnSedes,
             CN_Permisos cnPermisos) : base(cnSedes, cnPermisos)
         {
+            _cnRoles = cnRoles;
             _cnSeguimientoConfig = cnSeguimientoConfig;
             _cnSeguimiento = cnSeguimiento;
             _cnMiembros = cnMiembros;
@@ -175,24 +178,9 @@ namespace CASTIglesias.Controllers
             try
             {
                 int sedeID = ObtenerIdSedeUsuario();
-                var reqs = _cnRequerimiento.ListarPorCulto(idCulto);
+                var reqs = _cnRequerimiento.ListarPorCulto(idCulto, sedeID);
                 var bloques = _cnCulto.ListarBloques(idCulto);
                 return Json(new { success = true, data = reqs, bloques });
-            }
-            catch (Exception ex)
-            {
-                return Json(new { success = false, mensaje = ErrorHelper.Mensaje(ex) });
-            }
-        }
-
-        [HttpGet]
-        public JsonResult ObtenerRolesExistentes()
-        {
-            try
-            {
-                int sedeID = ObtenerIdSedeUsuario();
-                var roles = _cnRequerimiento.ObtenerRolesExistentes(sedeID);
-                return Json(new { success = true, data = roles });
             }
             catch (Exception ex)
             {
@@ -230,6 +218,100 @@ namespace CASTIglesias.Controllers
             try
             {
                 bool ok = _cnRequerimiento.Eliminar(id, out string mensaje);
+                return Json(new { success = ok, mensaje });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, mensaje = ErrorHelper.Mensaje(ex) });
+            }
+        }
+
+        #endregion
+
+        #region Roles
+
+        // Catálogo de roles de servicio por zona, grupo o ministerio. Las personas se
+        // asignan a los roles en la pantalla de cada ministerio.
+
+        [RequierePermiso(nameof(Permisos.Ajustes))]
+        public IActionResult Roles() => View();
+
+        /// <summary>Zonas, grupos y ministerios a los que se les pueden crear roles.</summary>
+        [HttpGet]
+        [RequierePermiso(nameof(Permisos.Ajustes))]
+        public JsonResult ListarAmbitosRoles()
+        {
+            try
+            {
+                return Json(new { success = true, data = _cnRoles.ListarAmbitos(ObtenerIdSedeUsuario()) });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, mensaje = ErrorHelper.Mensaje(ex) });
+            }
+        }
+
+        /// <summary>Roles de la sede; con tipo e idAmbito, solo los de ese ámbito.</summary>
+        [HttpGet]
+        [RequierePermiso(nameof(Permisos.Ajustes))]
+        public JsonResult ListarRoles(string? tipo, int? idAmbito, bool soloActivos = false)
+        {
+            try
+            {
+                var roles = _cnRoles.Listar(ObtenerIdSedeUsuario(), tipo, idAmbito, soloActivos);
+                return Json(new { success = true, data = roles });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, mensaje = ErrorHelper.Mensaje(ex) });
+            }
+        }
+
+        public class RolServicioRequest
+        {
+            public int id { get; set; }
+            public string? nombre { get; set; }
+            public string? tipo_ambito { get; set; }
+            public int id_ambito { get; set; }
+            public int? tipo_calendario { get; set; }
+            public int orden { get; set; }
+            public bool activo { get; set; } = true;
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [RequierePermiso(nameof(Permisos.AjustesCrearEditar))]
+        public JsonResult GuardarRol([FromBody] RolServicioRequest obj)
+        {
+            try
+            {
+                if (obj == null) return Json(new { success = false, mensaje = "Los datos son inválidos." });
+                int id = _cnRoles.Guardar(new RolServicio
+                {
+                    ID = obj.id,
+                    Nombre = obj.nombre ?? "",
+                    Tipo_ambito = obj.tipo_ambito ?? "",
+                    ID_ambito = obj.id_ambito,
+                    Tipo_calendario = obj.tipo_calendario,
+                    Orden = obj.orden,
+                    Activo = obj.activo
+                }, ObtenerIdSedeUsuario(), out string mensaje);
+                return Json(new { success = id > 0, id, mensaje });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, mensaje = ErrorHelper.Mensaje(ex) });
+            }
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [RequierePermiso(nameof(Permisos.AjustesEliminar))]
+        public JsonResult EliminarRol(int id)
+        {
+            try
+            {
+                bool ok = _cnRoles.Eliminar(id, ObtenerIdSedeUsuario(), out string mensaje);
                 return Json(new { success = ok, mensaje });
             }
             catch (Exception ex)
@@ -452,21 +534,31 @@ namespace CASTIglesias.Controllers
             }
         }
 
-        public class ZonasSeguimientoDTO
+        public class AmbitoSeguimientoDTO
+        {
+            public string Tipo { get; set; } = "";
+            public int Id { get; set; }
+        }
+
+        public class AmbitosSeguimientoDTO
         {
             public int IdMiembro { get; set; }
-            public List<int> Zonas { get; set; } = new();
+            /// <summary>Zonas, grupos y ministerios marcados (el resto se desactiva).</summary>
+            public List<AmbitoSeguimientoDTO> Activos { get; set; } = new();
         }
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public JsonResult GuardarZonasSeguimiento([FromBody] ZonasSeguimientoDTO obj)
+        public JsonResult GuardarAmbitosSeguimiento([FromBody] AmbitosSeguimientoDTO obj)
         {
             if (!PuedeConfigurarSeguimientos) return SinPermiso();
             try
             {
                 if (obj == null) return Json(new { success = false, mensaje = "Los datos son inválidos." });
-                bool ok = _cnSeguimientoConfig.GuardarZonas(obj.IdMiembro, obj.Zonas, out string mensaje);
+                var activos = (obj.Activos ?? new())
+                    .Select(a => new CapaDatos.CD_SeguimientoConfig.Ambito(a.Tipo ?? "", a.Id))
+                    .ToList();
+                bool ok = _cnSeguimientoConfig.GuardarAmbitos(obj.IdMiembro, activos, out string mensaje);
                 return Json(new { success = ok, mensaje });
             }
             catch (Exception ex)
@@ -477,12 +569,12 @@ namespace CASTIglesias.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public JsonResult AgregarAsignacionSeguimiento(int idLider, int idMiembro, string? motivo)
+        public JsonResult AgregarAsignacionSeguimiento(int idLider, int idMiembro, int? idZona, string? motivo)
         {
             if (!PuedeConfigurarSeguimientos) return SinPermiso();
             try
             {
-                bool ok = _cnSeguimientoConfig.AgregarAsignacion(idLider, idMiembro, motivo, out string mensaje);
+                bool ok = _cnSeguimientoConfig.AgregarAsignacion(idLider, idMiembro, idZona, motivo, out string mensaje);
                 return Json(new { success = ok, mensaje });
             }
             catch (Exception ex)

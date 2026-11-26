@@ -1,50 +1,67 @@
 using CapaEntidad;
+using Microsoft.EntityFrameworkCore;
 
 namespace CapaDatos
 {
     public class CD_RequerimientoCulto
     {
         private readonly AppDbContext _context;
+        private readonly CD_RolServicio _cdRoles;
 
-        public CD_RequerimientoCulto(AppDbContext context) => _context = context;
+        public CD_RequerimientoCulto(AppDbContext context, CD_RolServicio cdRoles)
+        {
+            _context = context;
+            _cdRoles = cdRoles;
+        }
 
-        public List<RequerimientoCulto> ListarPorCulto(int idCulto)
+        /// <summary>Roles que pide un culto, con su ámbito y cuántas personas los tienen.</summary>
+        public List<RequerimientoCultoDTO> ListarPorCulto(int idCulto, int sedeId)
         {
             try
             {
-                return _context.RequerimientosCulto
+                var reqs = _context.RequerimientosCulto.AsNoTracking()
                     .Where(r => r.id_culto == idCulto)
-                    .OrderBy(r => r.id_bloque).ThenBy(r => r.rol_nombre)
+                    .ToList();
+
+                var roles = _cdRoles.Listar(sedeId)
+                    .ToDictionary(r => r.id);
+
+                return reqs
+                    .Select(q =>
+                    {
+                        // Un rol de otra sede o borrado cuenta como sin vincular.
+                        RolServicioDTO? rol = q.id_rol.HasValue && roles.TryGetValue(q.id_rol.Value, out var r) ? r : null;
+                        return new RequerimientoCultoDTO
+                        {
+                            id_req = q.id_req,
+                            id_culto = q.id_culto,
+                            id_bloque = q.id_bloque,
+                            id_rol = rol?.id,
+                            rol_nombre = rol?.nombre ?? q.rol_nombre ?? "",
+                            nombre_ambito = rol?.nombre_ambito ?? "",
+                            tipo_calendario = rol?.tipo_calendario,
+                            cantidad = q.cantidad,
+                            personas = rol?.personas ?? 0
+                        };
+                    })
+                    .OrderBy(q => q.id_bloque)
+                    .ThenBy(q => q.rol_nombre)
                     .ToList();
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"CD_RequerimientoCulto.ListarPorCulto: {ErrorHelper.Mensaje(ex)}");
-                return new List<RequerimientoCulto>();
+                return new List<RequerimientoCultoDTO>();
             }
         }
 
-        // Todos los nombres de rol únicos en la sede (para autocomplete)
-        public List<string> ObtenerRolesExistentes(int sedeID)
-        {
-            try
-            {
-                var query = _context.RequerimientosCulto.AsQueryable();
-                if (sedeID != 1000)
-                    query = query.Where(r => r.id_sede == sedeID);
-                return query
-                    .Select(r => r.rol_nombre!)
-                    .Where(n => n != null && n != "")
-                    .Distinct()
-                    .OrderBy(n => n)
-                    .ToList();
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"CD_RequerimientoCulto.ObtenerRolesExistentes: {ErrorHelper.Mensaje(ex)}");
-                return new List<string>();
-            }
-        }
+        public RequerimientoCulto? Obtener(int id) =>
+            _context.RequerimientosCulto.AsNoTracking().FirstOrDefault(r => r.id_req == id);
+
+        /// <summary>¿El culto ya pide este rol en ese bloque (o en general)?</summary>
+        public bool Existe(int idCulto, int? idBloque, int idRol, int idExcluir) =>
+            _context.RequerimientosCulto.Any(r => r.id_culto == idCulto && r.id_bloque == idBloque
+                                                  && r.id_rol == idRol && r.id_req != idExcluir);
 
         public bool Registrar(RequerimientoCulto obj, out string mensaje)
         {
@@ -75,6 +92,7 @@ namespace CapaDatos
                     mensaje = "Requerimiento no encontrado.";
                     return false;
                 }
+                existente.id_rol = obj.id_rol;
                 existente.rol_nombre = obj.rol_nombre;
                 existente.cantidad = obj.cantidad;
                 existente.id_bloque = obj.id_bloque;

@@ -26,6 +26,31 @@
     .badge-visita     { background-color: #0d6efd; }
     .badge-llamada    { background-color: #198754; }
     .badge-consejeria { background-color: #fd7e14; }
+
+    /* ── Trayectoria ── */
+    .tray-camino { display: flex; gap: .25rem; flex-wrap: wrap; }
+    .tray-paso {
+        flex: 1 1 0; min-width: 120px; padding: .5rem .75rem; border-radius: .375rem;
+        background: #f1f3f5; color: #6c757d; border: 1px solid #dee2e6; position: relative;
+    }
+    .tray-paso.hecho  { background: #e7f1ff; color: #1E3A8A; border-color: #b6d0f7; }
+    .tray-paso.actual { background: #1E3A8A; color: #fff; border-color: #1E3A8A; }
+    .tray-paso .t-nombre { font-weight: 600; }
+    .tray-paso .t-fecha  { font-size: .8rem; opacity: .85; }
+    .tray-dato { border: 1px solid #dee2e6; border-radius: .375rem; padding: .6rem .8rem; height: 100%; }
+    .tray-dato .t-valor { font-size: 1.25rem; font-weight: 600; }
+    .tray-dato .t-etq   { font-size: .8rem; color: #6c757d; }
+    .tray-linea { list-style: none; padding-left: 0; margin: 0; position: relative; }
+    .tray-linea::before {
+        content: ''; position: absolute; left: 15px; top: 0; bottom: 0; width: 2px; background: #dee2e6;
+    }
+    .tray-linea li { position: relative; padding: 0 0 1rem 44px; }
+    .tray-linea .t-icono {
+        position: absolute; left: 0; top: 0; width: 32px; height: 32px; border-radius: 50%;
+        display: flex; align-items: center; justify-content: center; color: #fff; font-size: .85rem;
+    }
+    .tray-linea .t-cuando { font-size: .8rem; color: #6c757d; }
+    .tray-linea .t-obs { font-size: .875rem; color: #495057; white-space: pre-line; }
 </style>
 
 <ol class="breadcrumb mb-4 mt-4">
@@ -146,6 +171,42 @@
             </thead>
             <tbody></tbody>
         </table>
+    </div>
+</div>
+
+<!-- TRAYECTORIA: cómo avanza la persona a lo largo del tiempo -->
+<div class="card mt-3 mb-4" id="cardTrayectoria" style="display:none;">
+    <div class="card-header" style="background-color: #1E3A8A; color:white;">
+        <i class="fas fa-route me-1"></i> @L["Trayectoria"]
+        <span class="small ms-2 opacity-75">@L["Cómo ha avanzado desde que llegó: estados, grupos y seguimientos."]</span>
+    </div>
+    <div class="card-body">
+        <!-- Camino de estados -->
+        <div id="trayCamino" class="tray-camino mb-3"></div>
+
+        <!-- Cifras -->
+        <div class="row g-2 mb-3">
+            <div class="col-6 col-lg-3"><div class="tray-dato"><div class="t-etq">@L["En su estado desde"]</div><div class="t-valor" id="trayEnEstado">—</div></div></div>
+            <div class="col-6 col-lg-3"><div class="tray-dato"><div class="t-etq">@L["En la iglesia desde"]</div><div class="t-valor" id="trayLlegada">—</div></div></div>
+            <div class="col-6 col-lg-3"><div class="tray-dato"><div class="t-etq">@L["Seguimientos (últimos 90 días)"]</div><div class="t-valor" id="traySeguimientos">—</div></div></div>
+            <div class="col-6 col-lg-3"><div class="tray-dato"><div class="t-etq">@L["Último seguimiento"]</div><div class="t-valor" id="trayUltimo">—</div></div></div>
+        </div>
+
+        <div class="row g-3 mb-3">
+            <div class="col-md-6">
+                <h6 class="mb-2"><i class="fas fa-sitemap me-1"></i>@L["Dónde está ahora"]</h6>
+                <div id="trayPertenencias"></div>
+            </div>
+            <div class="col-md-6">
+                <h6 class="mb-2"><i class="fas fa-user-shield me-1"></i>@L["Quién le hace seguimiento"]</h6>
+                <div id="trayEncargados"></div>
+            </div>
+        </div>
+
+        <hr />
+        <h6 class="mb-3"><i class="fas fa-stream me-1"></i>@L["Línea de tiempo"]</h6>
+        <ul id="trayLinea" class="tray-linea"></ul>
+        <div id="traySinEventos" class="text-muted small" style="display:none;">@L["Todavía no hay nada registrado."]</div>
     </div>
 </div>
 
@@ -323,6 +384,8 @@
             success: function (res) {
                 if (res && res.sinPermiso) Swal.fire(T.mAtencion, res.mensaje, 'warning');
                 tablaDetalles.clear().rows.add(res.data || []).draw();
+                if (!res || !res.sinPermiso) cargarTrayectoria(idMiembro);
+                else $('#cardTrayectoria').hide();
             },
             error: function () {
                 Swal.fire('Error', T.mNoCargarDatos, 'error');
@@ -332,6 +395,166 @@
 
     function aplicarFiltros() {
         cargarTabla();
+    }
+
+    // ─── TRAYECTORIA ──────────────────────────────────────────────
+    // Línea de tiempo completa de la persona (sin el filtro de año de arriba,
+    // porque lo que interesa es ver todo el camino desde que llegó).
+    var TT = {
+        hoy:            @Json.Serialize(L["Hoy"].Value),
+        haceDias:       @Json.Serialize(L["hace {0} días"].Value),
+        nunca:          @Json.Serialize(L["Nunca"].Value),
+        deTotal:        @Json.Serialize(L["de {0} en total"].Value),
+        sinFecha:       @Json.Serialize(L["Antes del registro"].Value),
+        aprox:          @Json.Serialize(L["fecha aproximada"].Value),
+        sinPertenencia: @Json.Serialize(L["No está en ninguna zona, grupo ni ministerio."].Value),
+        sinEncargados:  @Json.Serialize(L["Nadie tiene a esta persona a su cargo."].Value),
+        responsable:    @Json.Serialize(L["Responsable"].Value),
+        lista:          @Json.Serialize(L["Lista del pastor"].Value),
+        baja:           @Json.Serialize(L["De baja"].Value),
+        alta:           @Json.Serialize(L["Alta como {0}"].Value),
+        cambio:         @Json.Serialize(L["Pasa de {0} a {1}"].Value),
+        darBaja:        @Json.Serialize(L["Baja"].Value),
+        reactivacion:   @Json.Serialize(L["Vuelve a estar activo ({0})"].Value),
+        entra:          @Json.Serialize(L["Entra en {0}"].Value),
+        sale:           @Json.Serialize(L["Sale de {0}"].Value),
+        empiezaLider:   @Json.Serialize(L["Empieza a ser líder"].Value),
+        dejaLider:      @Json.Serialize(L["Deja de ser líder"].Value),
+        llegada:        @Json.Serialize(L["Llega a la iglesia"].Value),
+        bautismo:       @Json.Serialize(L["Bautismo"].Value),
+        seguimiento:    @Json.Serialize(L["Seguimiento"].Value),
+        por:            @Json.Serialize(L["por"].Value),
+        zona:           @Json.Serialize(L["Zona"].Value),
+        grupo:          @Json.Serialize(L["Grupo"].Value),
+        ministerio:     @Json.Serialize(L["Ministerio"].Value),
+        consejeria:     @Json.Serialize(L["Consejería"].Value)
+    };
+    var ESTADOS_CAMINO = ['Visitante', 'Simpatizante', 'Proceso', 'Miembro'];
+    var ICONO_AMBITO = { zona: 'fa-map-marked-alt', grupo: 'fa-users', ministerio: 'fa-hands-helping', lider: 'fa-user-tie' };
+    var COLOR_AMBITO = { zona: 'bg-info text-dark', grupo: 'bg-primary', ministerio: 'bg-success' };
+
+    function fmt(texto) {
+        var args = Array.prototype.slice.call(arguments, 1);
+        return texto.replace(/\{(\d)\}/g, function (_, i) { return args[i] != null ? args[i] : ''; });
+    }
+    function fecha10(f) { return f ? ExportarTabla.fecha(f) : '—'; }
+
+    function cargarTrayectoria(idMiembro) {
+        $.get('@Url.Action("ObtenerTrayectoriaMiembro", "Congregantes")', { idMiembro: idMiembro }, function (res) {
+            if (!res || !res.success) { $('#cardTrayectoria').hide(); return; }
+            pintarTrayectoria(res.data);
+        }).fail(function () { $('#cardTrayectoria').hide(); });
+    }
+
+    function pintarTrayectoria(d) {
+        var r = d.resumen;
+        $('#cardTrayectoria').show();
+
+        // Camino Visitante → Simpatizante → Proceso → Miembro, con la fecha en que
+        // llegó a cada paso (la primera vez)
+        var llegadaA = {};
+        d.eventos.slice().reverse().forEach(function (e) {
+            if (e.clase === 'estado' && e.a && !llegadaA[e.a] && e.codigo !== 'baja') llegadaA[e.a] = e.fecha || 'antes';
+        });
+        var iActual = ESTADOS_CAMINO.indexOf(r.estado);
+        var camino = $('#trayCamino').empty();
+        ESTADOS_CAMINO.forEach(function (est, i) {
+            var cls = i === iActual ? 'actual' : (i < iActual || llegadaA[est] ? 'hecho' : '');
+            var f = llegadaA[est];
+            $('<div class="tray-paso">').addClass(cls)
+                .append($('<div class="t-nombre">').text(tDato(est)))
+                .append($('<div class="t-fecha">').text(f ? (f === 'antes' ? TT.sinFecha : fecha10(f)) : '—'))
+                .appendTo(camino);
+        });
+        if (!r.activo) camino.append($('<span class="badge bg-danger align-self-center ms-2">').text(TT.baja));
+
+        // Cifras
+        $('#trayEnEstado').text(r.en_estado_desde ? fecha10(r.en_estado_desde) : '—');
+        $('#trayLlegada').text(r.llegada ? fecha10(r.llegada) : '—');
+        $('#traySeguimientos').empty().text(r.seguimientos_90_dias)
+            .append($('<span class="small text-muted fw-normal ms-1">').text(fmt(TT.deTotal, r.total_seguimientos)));
+        var ult = $('#trayUltimo').empty();
+        if (r.ultimo_seguimiento) {
+            var dias = r.dias_sin_seguimiento;
+            ult.text(fecha10(r.ultimo_seguimiento)).append(
+                $('<span class="badge ms-2 align-middle">')
+                    .addClass(dias > 60 ? 'bg-danger' : dias > 30 ? 'bg-warning text-dark' : 'bg-success')
+                    .text(dias === 0 ? TT.hoy : fmt(TT.haceDias, dias)));
+        } else {
+            ult.append($('<span class="badge bg-danger">').text(TT.nunca));
+        }
+
+        // Dónde está ahora
+        var per = $('#trayPertenencias').empty();
+        if (r.pertenencias.length === 0) per.append($('<span class="text-muted small">').text(TT.sinPertenencia));
+        r.pertenencias.forEach(function (p) {
+            $('<span class="badge me-1 mb-1">').addClass(COLOR_AMBITO[p.tipo] || 'bg-secondary')
+                .append($('<i class="fas me-1">').addClass(ICONO_AMBITO[p.tipo] || ''))
+                .append(document.createTextNode(tDato(p.nombre)))
+                .appendTo(per);
+        });
+
+        // Quién le hace seguimiento
+        var enc = $('#trayEncargados').empty();
+        if (r.encargados.length === 0) enc.append($('<span class="text-warning small"><i class="fas fa-exclamation-triangle me-1"></i></span>').append(document.createTextNode(TT.sinEncargados)));
+        r.encargados.forEach(function (e) {
+            var motivos = (e.responsable ? [TT.responsable] : [])
+                .concat(e.por.map(function (x) { return x === 'lista' ? TT.lista : tDato(x); }));
+            $('<div class="small mb-1">')
+                .append($('<strong>').text(e.nombre))
+                .append($('<span class="text-muted">').text(motivos.length ? ' — ' + motivos.join(', ') : ''))
+                .appendTo(enc);
+        });
+
+        // Línea de tiempo
+        var ul = $('#trayLinea').empty();
+        $('#traySinEventos').toggle(d.eventos.length === 0);
+        d.eventos.forEach(function (e) {
+            var ev = describirEvento(e);
+            var cuando = e.fecha ? fecha10(e.fecha) : TT.sinFecha;
+            if (e.aproximada && e.fecha) cuando += ' (' + TT.aprox + ')';
+            var li = $('<li>')
+                .append($('<span class="t-icono">').css('background', ev.color).append($('<i class="fas">').addClass(ev.icono)))
+                .append($('<div class="t-cuando">').text(cuando))
+                .append($('<div>').text(ev.titulo));
+            if (ev.detalle) li.append($('<div class="t-obs">').text(ev.detalle));
+            ul.append(li);
+        });
+    }
+
+    function nombreAmbito(e) {
+        var tipo = TT[e.tipo] || e.tipo;
+        return e.nombre ? tipo + ' ' + tDato(e.nombre) : tipo;
+    }
+
+    function describirEvento(e) {
+        switch (e.clase) {
+            case 'estado':
+                if (e.codigo === 'alta')         return { icono: 'fa-user-plus',  color: '#0d6efd', titulo: fmt(TT.alta, tDato(e.a)) };
+                if (e.codigo === 'baja')         return { icono: 'fa-user-slash', color: '#dc3545', titulo: TT.darBaja };
+                if (e.codigo === 'reactivacion') return { icono: 'fa-user-check', color: '#198754', titulo: fmt(TT.reactivacion, tDato(e.a)) };
+                return { icono: 'fa-arrow-up', color: '#1E3A8A', titulo: fmt(TT.cambio, tDato(e.de), tDato(e.a)) };
+            case 'pertenencia':
+                if (e.tipo === 'lider')
+                    return { icono: ICONO_AMBITO.lider, color: '#6f42c1', titulo: e.codigo === 'entra' ? TT.empiezaLider : TT.dejaLider };
+                return {
+                    icono: ICONO_AMBITO[e.tipo] || 'fa-sitemap',
+                    color: e.codigo === 'entra' ? '#20c997' : '#adb5bd',
+                    titulo: fmt(e.codigo === 'entra' ? TT.entra : TT.sale, nombreAmbito(e))
+                };
+            case 'seguimiento':
+                var tipo = e.codigo === 'Consejeria' ? TT.consejeria : e.codigo;
+                return {
+                    icono: e.codigo === 'Llamada' ? 'fa-phone' : e.codigo === 'Visita' ? 'fa-home' : 'fa-comments',
+                    color: e.codigo === 'Llamada' ? '#198754' : e.codigo === 'Visita' ? '#0d6efd' : '#fd7e14',
+                    titulo: TT.seguimiento + ': ' + tipo + (e.persona_cargo ? ' — ' + TT.por + ' ' + e.persona_cargo : ''),
+                    detalle: e.observaciones
+                };
+            default: // hito
+                return e.codigo === 'bautismo'
+                    ? { icono: 'fa-water', color: '#0dcaf0', titulo: TT.bautismo }
+                    : { icono: 'fa-door-open', color: '#6c757d', titulo: TT.llegada };
+        }
     }
 
     // Cerrar dropdowns al hacer clic fuera

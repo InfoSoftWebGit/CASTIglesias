@@ -628,22 +628,79 @@ namespace CapaDatos
         {
             try
             {
-                string termino = busqueda.Trim().ToLower();
+                // Cada palabra tiene que aparecer en el nombre o en los apellidos, así
+                // "juan pérez" o "pérez juan" encuentran a Juan Pérez García.
+                var palabras = NormalizarBusqueda(busqueda)
+                    .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (palabras.Length == 0) return new List<Miembro>();
 
-                var miembros = _context.Miembros
+                // La comparación se hace en memoria y no en SQL: depender del LOWER y
+                // la intercalación de cada columna hacía que "Lezcano" no encontrase a
+                // nadie, y además así se ignoran los acentos ("perez" -> Pérez).
+                // Solo se traen tres columnas de la sede, así que el coste es pequeño.
+                var candidatos = _context.Miembros.AsNoTracking()
                     .Where(m => sedeID == 1000 || m.id_sede == sedeID)
-                    .Where(m => m.nombre_miembro.ToLower().Contains(termino) ||
-                                 m.apellidos_miembro.ToLower().Contains(termino))
-                    .Take(10)
+                    .Select(m => new { m.id_miembro, m.nombre_miembro, m.apellidos_miembro })
                     .ToList();
 
-                return miembros;
+                var elegidos = candidatos
+                    .Select(c =>
+                    {
+                        var texto = NormalizarBusqueda($"{c.nombre_miembro} {c.apellidos_miembro}");
+                        var trozos = texto.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                        return new
+                        {
+                            c.id_miembro,
+                            c.nombre_miembro,
+                            c.apellidos_miembro,
+                            coincide = palabras.All(p => texto.Contains(p)),
+                            // Cuántas palabras buscadas empiezan una palabra del nombre:
+                            // "Tiago" pone a Tiago Lezcano por delante de los Santiago,
+                            // que antes lo dejaban fuera de los 10 resultados.
+                            alInicio = palabras.Count(p => trozos.Any(t => t.StartsWith(p)))
+                        };
+                    })
+                    .Where(c => c.coincide)
+                    .OrderByDescending(c => c.alInicio)
+                    .ThenBy(c => c.nombre_miembro).ThenBy(c => c.apellidos_miembro)
+                    .Take(10)
+                    .Select(c => c.id_miembro)
+                    .ToList();
+
+                if (elegidos.Count == 0) return new List<Miembro>();
+
+                var porId = _context.Miembros
+                    .Where(m => elegidos.Contains(m.id_miembro))
+                    .ToDictionary(m => m.id_miembro);
+
+                return elegidos.Where(porId.ContainsKey).Select(id => porId[id]).ToList();
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"Error BuscarMiembrosPorTexto EF Core: {ErrorHelper.Mensaje(ex)}");
                 return new List<Miembro>();
             }
+        }
+
+        /// <summary>
+        /// Minúsculas, sin acentos y con un solo espacio entre palabras, para que la
+        /// búsqueda de nombres no dependa de cómo se escribieron.
+        /// </summary>
+        private static string NormalizarBusqueda(string? valor)
+        {
+            if (string.IsNullOrWhiteSpace(valor)) return string.Empty;
+
+            var descompuesto = valor.Trim().ToLowerInvariant()
+                .Normalize(System.Text.NormalizationForm.FormD);
+            var limpio = new System.Text.StringBuilder(descompuesto.Length);
+            foreach (char c in descompuesto)
+            {
+                if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c)
+                    == System.Globalization.UnicodeCategory.NonSpacingMark) continue;
+                limpio.Append(char.IsWhiteSpace(c) ? ' ' : c);
+            }
+            return string.Join(' ', limpio.ToString()
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries));
         }
         /// <summary>
         /// OBTENER MIEMBROS POR EL ID
@@ -955,6 +1012,18 @@ namespace CapaDatos
                     _context.Miembros_Zona_Grupo_Ministerio.Add(item);
                 }
 
+                // Si deja un ministerio, deja también sus roles en él: si no, el
+                // calendario lo seguiría poniendo a servir ahí.
+                var ministeriosQueQuedan = lista.Where(x => x.ID_ministerio != 0).Select(x => x.ID_ministerio).ToList();
+                var rolesQueSobran = (from mr in _context.MiembroRoles
+                                      join r in _context.RolesServicio on mr.ID_rol equals r.ID
+                                      where mr.ID_miembro == idMiembro
+                                            && r.Tipo_ambito == AmbitoRol.Ministerio
+                                            && !ministeriosQueQuedan.Contains(r.ID_ambito)
+                                      select mr)
+                                     .ToList();
+                _context.MiembroRoles.RemoveRange(rolesQueSobran);
+
                 _context.SaveChanges();
                 mensaje = "ZGM sincronizado correctamente.";
                 return true;
@@ -1042,153 +1111,6 @@ namespace CapaDatos
 
         #endregion
 
-
-        #region Servicios (miembros y roles por ministerio)
-
-        /// <summary>
-        /// Lista los miembros asignados a un ministerio concreto junto con su rol de servicio.
-        /// </summary>
-        public List<MiembroServicioDTO> ListarMiembrosPorMinisterio(int idMinisterio, int sedeID)
-        {
-            var consulta = from mzgm in _context.Miembros_Zona_Grupo_Ministerio
-                           where mzgm.ID_ministerio == idMinisterio
-                           join m in _context.Miembros on mzgm.ID_miembro equals m.id_miembro
-                           where sedeID == 1000 || m.id_sede == sedeID
-                           orderby m.apellidos_miembro, m.nombre_miembro
-                           select new MiembroServicioDTO
-                           {
-                               id_asignacion = mzgm.ID,
-                               id_miembro = m.id_miembro,
-                               numero_miembro = m.numero_miembro,
-                               nombre_miembro = m.nombre_miembro,
-                               apellidos_miembro = m.apellidos_miembro,
-                               id_ministerio = mzgm.ID_ministerio,
-                               rol_servicio = mzgm.rol_servicio,
-                               es_ministra = mzgm.es_ministra
-                           };
-
-            return consulta.ToList();
-        }
-
-        /// <summary>
-        /// Añade una nueva asignación de rol para un miembro en un ministerio.
-        /// Un miembro puede tener múltiples roles distintos en el mismo ministerio.
-        /// </summary>
-        public bool AsignarMiembroAServicio(int idMiembro, int idMinisterio, string rol, string esMinistra, int sedeID, out string mensaje)
-        {
-            mensaje = string.Empty;
-            try
-            {
-                bool duplicado = _context.Miembros_Zona_Grupo_Ministerio.Any(x =>
-                    x.ID_miembro == idMiembro &&
-                    x.ID_ministerio == idMinisterio &&
-                    x.rol_servicio == rol);
-
-                if (duplicado)
-                {
-                    mensaje = "Este miembro ya tiene ese rol asignado en este ministerio.";
-                    return false;
-                }
-
-                _context.Miembros_Zona_Grupo_Ministerio.Add(new Miembro_zona_grupo_ministerio
-                {
-                    ID_miembro = idMiembro,
-                    ID_ministerio = idMinisterio,
-                    ID_zona = 0,
-                    ID_grupo = 0,
-                    rol_servicio = rol,
-                    es_ministra = esMinistra == "Si" ? "Si" : "No",
-                    ID_sede = sedeID
-                });
-
-                _context.SaveChanges();
-                mensaje = "Rol asignado correctamente.";
-                return true;
-            }
-            catch (Exception ex)
-            {
-                mensaje = ErrorHelper.Mensaje(ex);
-                return false;
-            }
-        }
-
-        /// <summary>
-        /// Edita el rol de una asignación existente identificada por su PK.
-        /// </summary>
-        public bool EditarRolServicio(int idAsignacion, string nuevoRol, string esMinistra, int sedeID, out string mensaje)
-        {
-            mensaje = string.Empty;
-            try
-            {
-                var fila = _context.Miembros_Zona_Grupo_Ministerio.Find(idAsignacion);
-                if (fila == null)
-                {
-                    mensaje = "Asignación no encontrada.";
-                    return false;
-                }
-
-                bool duplicado = _context.Miembros_Zona_Grupo_Ministerio.Any(x =>
-                    x.ID != idAsignacion &&
-                    x.ID_miembro == fila.ID_miembro &&
-                    x.ID_ministerio == fila.ID_ministerio &&
-                    x.rol_servicio == nuevoRol);
-
-                if (duplicado)
-                {
-                    mensaje = "Este miembro ya tiene ese rol asignado en este ministerio.";
-                    return false;
-                }
-
-                fila.rol_servicio = nuevoRol;
-                fila.es_ministra = esMinistra == "Si" ? "Si" : "No";
-                _context.SaveChanges();
-                mensaje = "Rol actualizado correctamente.";
-                return true;
-            }
-            catch (Exception ex)
-            {
-                mensaje = ErrorHelper.Mensaje(ex);
-                return false;
-            }
-        }
-
-        /// <summary>
-        /// Elimina una asignación de rol específica por su PK (ID de miembro_zona_grupo_ministerio).
-        /// </summary>
-        public bool QuitarMiembroDeServicio(int idAsignacion, out string mensaje)
-        {
-            mensaje = string.Empty;
-            try
-            {
-                var fila = _context.Miembros_Zona_Grupo_Ministerio.Find(idAsignacion);
-                if (fila == null)
-                {
-                    mensaje = "Asignación no encontrada.";
-                    return false;
-                }
-
-                if (fila.ID_zona == 0 && fila.ID_grupo == 0)
-                {
-                    _context.Miembros_Zona_Grupo_Ministerio.Remove(fila);
-                }
-                else
-                {
-                    fila.ID_ministerio = 0;
-                    fila.rol_servicio = null;
-                }
-
-                _context.SaveChanges();
-                mensaje = "Rol eliminado correctamente.";
-                return true;
-            }
-            catch (Exception ex)
-            {
-                mensaje = ErrorHelper.Mensaje(ex);
-                return false;
-            }
-        }
-
-        #endregion
 
 
         #region Visitantes

@@ -1,0 +1,319 @@
+@{
+    ViewData["Title"] = L["Roles de servicio"].Value;
+}
+
+<div class="container-fluid px-4">
+    <h1 class="mt-4">@L["Roles de servicio"]</h1>
+    <ol class="breadcrumb mb-4">
+        <li class="breadcrumb-item"><a href="@Url.Action("Index", "Home")">@L["Inicio"]</a></li>
+        <li class="breadcrumb-item">@L["Ajustes"]</li>
+        <li class="breadcrumb-item active">@L["Roles"]</li>
+    </ol>
+
+    <div class="row">
+        <div class="col-lg-9">
+            <div class="card mb-4">
+                <div class="card-header">
+                    <i class="fas fa-user-tag me-1"></i>
+                    @L["Roles por zona, grupo o ministerio"]
+                </div>
+                <div class="card-body">
+                    <div class="row g-2 align-items-end mb-3">
+                        <div class="col-md-8">
+                            <label for="cboFiltroAmbito" class="form-label fw-semibold">@L["Zona, grupo o ministerio"]</label>
+                            <select id="cboFiltroAmbito" class="form-select">
+                                <option value="">@L["— Todos —"]</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4 text-md-end">
+                            <button class="btn btn-success" data-permiso="AjustesCrearEditar" onclick="abrirModalRol(null)">
+                                <i class="fas fa-plus me-1"></i> @L["Nuevo rol"]
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered table-striped align-middle" id="tablaRoles">
+                            <thead class="table-dark">
+                                <tr>
+                                    <th>@L["Rol"]</th>
+                                    <th>@L["Zona, grupo o ministerio"]</th>
+                                    <th>@L["Calendario"]</th>
+                                    <th class="text-center" style="width:90px;">@L["Personas"]</th>
+                                    <th class="text-center" style="width:80px;">@L["Activo"]</th>
+                                    <th class="text-center" style="width:100px;">@L["Acciones"]</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                    <p id="rolesVacio" class="text-muted text-center py-3 d-none">@L["Todavía no hay roles."]</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-3">
+            <div class="card mb-4 border-info">
+                <div class="card-header bg-info text-white">
+                    <i class="fas fa-info-circle me-1"></i> @L["Ayuda"]
+                </div>
+                <div class="card-body small text-muted">
+                    <p>@L["Cada rol pertenece a una zona, grupo o ministerio. Un mismo nombre en dos ministerios son dos roles distintos, cada uno con sus personas."]</p>
+                    <p><strong>@L["Calendario:"]</strong> @L["en qué calendario de servicios sale el rol. «Ninguno» si no hace falta turnarlo."]</p>
+                    <p>@L["Las personas se asignan a los roles en la pantalla de cada ministerio (Servicios), donde también se pueden crear roles."]</p>
+                    <p>@L["Los cultos piden roles en Ajustes → Servicios."]</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal rol -->
+<div class="modal fade" id="modalRolServicio" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header text-white" style="background-color:#1E3A8A;">
+                <h5 class="modal-title" id="modalRolServicioTitulo">@L["Nuevo rol"]</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="@L["Cerrar"]"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="hidRolId" value="0" />
+                <div class="mb-3">
+                    <label class="form-label" for="txtRolNombreCat">@L["Nombre"]</label>
+                    <input type="text" id="txtRolNombreCat" class="form-control" maxlength="60" placeholder="@L["Ej: Guitarrista"]" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="cboRolAmbito">@L["Zona, grupo o ministerio"]</label>
+                    <select id="cboRolAmbito" class="form-select"></select>
+                    <div class="form-text" id="ayudaAmbitoFijo">@L["El ámbito no se puede cambiar: las personas con este rol pertenecen a él."]</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="cboRolCalendario">@L["Calendario"]</label>
+                    <select id="cboRolCalendario" class="form-select">
+                        <option value="">@L["Ninguno"]</option>
+                        <option value="1">@L["Seguridad y Bienvenida"]</option>
+                        <option value="2">@L["Alabanza"]</option>
+                        <option value="3">@L["Audiovisuales"]</option>
+                    </select>
+                </div>
+                <div class="row g-2">
+                    <div class="col-6">
+                        <label class="form-label" for="txtRolOrden">@L["Orden"]</label>
+                        <input type="number" id="txtRolOrden" class="form-control" value="0" min="0" max="999" />
+                        <div class="form-text">@L["Orden de las columnas del calendario."]</div>
+                    </div>
+                    <div class="col-6 d-flex align-items-center">
+                        <div class="form-check form-switch mt-3">
+                            <input class="form-check-input" type="checkbox" id="chkRolActivo" checked />
+                            <label class="form-check-label" for="chkRolActivo">@L["Activo"]</label>
+                        </div>
+                    </div>
+                </div>
+                <div id="mensajeErrorRolCat" class="alert alert-danger d-none mt-3"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@L["Cerrar"]</button>
+                <button type="button" class="btn btn-primary" onclick="guardarRolCatalogo()">
+                    <i class="fas fa-save me-1"></i> @L["Guardar"]
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section scripts {
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script>
+    window.T = Object.assign(window.T || {}, {
+        nuevoRol:        @Json.Serialize(L["Nuevo rol"].Value),
+        editarRol:       @Json.Serialize(L["Editar rol"].Value),
+        ministerios:     @Json.Serialize(L["Ministerios"].Value),
+        grupos:          @Json.Serialize(L["Grupos"].Value),
+        zonas:           @Json.Serialize(L["Zonas"].Value),
+        ninguno:         @Json.Serialize(L["Ninguno"].Value),
+        seguridad:       @Json.Serialize(L["Seguridad y Bienvenida"].Value),
+        alabanza:        @Json.Serialize(L["Alabanza"].Value),
+        audiovisuales:   @Json.Serialize(L["Audiovisuales"].Value),
+        si:              @Json.Serialize(L["Sí"].Value),
+        no:              @Json.Serialize(L["No"].Value),
+        eliminarRol:     @Json.Serialize(L["¿Eliminar el rol «{0}»?"].Value),
+        eliminarRolTxt:  @Json.Serialize(L["Se quitará a las {0} personas que lo tienen."].Value),
+        eliminar:        @Json.Serialize(L["Eliminar"].Value),
+        cancelar:        @Json.Serialize(L["Cancelar"].Value),
+        eligeAmbito:     @Json.Serialize(L["Elige una zona, grupo o ministerio."].Value),
+        nombreObligatorio: @Json.Serialize(L["El nombre del rol es obligatorio."].Value),
+        errorConexion:   @Json.Serialize(L["Error de conexión."].Value)
+    });
+
+    const urlAmbitos   = '@Url.Action("ListarAmbitosRoles", "Ajustes")';
+    const urlListar    = '@Url.Action("ListarRoles",        "Ajustes")';
+    const urlGuardar   = '@Url.Action("GuardarRol",         "Ajustes")';
+    const urlEliminar  = '@Url.Action("EliminarRol",        "Ajustes")';
+
+    let ambitos = [];
+    let rolesCargados = [];
+
+    function esc(v) {
+        return $('<div>').text(v == null ? '' : String(v)).html();
+    }
+
+    function textoCalendario(tipo) {
+        return { 1: T.seguridad, 2: T.alabanza, 3: T.audiovisuales }[tipo] || T.ninguno;
+    }
+
+    function textoAmbito(tipo) {
+        return { ministerio: T.ministerios, grupo: T.grupos, zona: T.zonas }[tipo] || '';
+    }
+
+    // Opciones agrupadas por tipo: Ministerios, Grupos, Zonas
+    function opcionesAmbitos(select, incluirTodos) {
+        const $s = $(select).empty();
+        if (incluirTodos) $s.append($('<option>').val('').text(@Json.Serialize(L["— Todos —"].Value)));
+        ['ministerio', 'grupo', 'zona'].forEach(function (tipo) {
+            const lista = ambitos.filter(a => a.tipo === tipo);
+            if (!lista.length) return;
+            const $g = $('<optgroup>').attr('label', textoAmbito(tipo));
+            lista.forEach(a => $g.append($('<option>').val(a.tipo + ':' + a.id).text(a.nombre)));
+            $s.append($g);
+        });
+    }
+
+    $(document).ready(function () {
+        $.get(urlAmbitos, function (res) {
+            if (!res.success) return;
+            ambitos = res.data || [];
+            opcionesAmbitos('#cboFiltroAmbito', true);
+
+            // ?ambito=ministerio:5 abre la pantalla ya filtrada
+            const pre = new URLSearchParams(location.search).get('ambito');
+            if (pre) $('#cboFiltroAmbito').val(pre);
+            cargarRoles();
+        });
+
+        $('#cboFiltroAmbito').on('change', cargarRoles);
+    });
+
+    function cargarRoles() {
+        const val = $('#cboFiltroAmbito').val();
+        const params = {};
+        if (val) {
+            const [tipo, id] = val.split(':');
+            params.tipo = tipo;
+            params.idAmbito = id;
+        }
+        $.get(urlListar, params, function (res) {
+            if (!res.success) return;
+            rolesCargados = res.data || [];
+            pintarRoles();
+        });
+    }
+
+    function pintarRoles() {
+        const $tb = $('#tablaRoles tbody').empty();
+        $('#rolesVacio').toggleClass('d-none', rolesCargados.length > 0);
+        rolesCargados.forEach(function (r) {
+            $tb.append(`
+                <tr class="${r.activo ? '' : 'text-muted'}">
+                    <td>${esc(r.nombre)}</td>
+                    <td><span class="badge bg-light text-dark border me-1">${esc(textoAmbito(r.tipo_ambito))}</span>${esc(r.nombre_ambito)}</td>
+                    <td>${esc(textoCalendario(r.tipo_calendario))}</td>
+                    <td class="text-center">${r.personas}</td>
+                    <td class="text-center">${r.activo ? T.si : T.no}</td>
+                    <td class="text-center">
+                        <button class="btn btn-sm btn-warning me-1" data-permiso="AjustesCrearEditar" onclick="abrirModalRol(${r.id})">
+                            <i class="fas fa-edit"></i>
+                        </button>
+                        <button class="btn btn-sm btn-danger" data-permiso="AjustesEliminar" onclick="eliminarRolCatalogo(${r.id})">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </td>
+                </tr>`);
+        });
+        if (window.aplicarPermisosEnDom) aplicarPermisosEnDom();
+    }
+
+    function abrirModalRol(id) {
+        const r = id ? rolesCargados.find(x => x.id === id) : null;
+        opcionesAmbitos('#cboRolAmbito', false);
+
+        $('#hidRolId').val(r ? r.id : 0);
+        $('#txtRolNombreCat').val(r ? r.nombre : '');
+        $('#cboRolCalendario').val(r && r.tipo_calendario ? String(r.tipo_calendario) : '');
+        $('#txtRolOrden').val(r ? r.orden : 0);
+        $('#chkRolActivo').prop('checked', r ? r.activo : true);
+        $('#mensajeErrorRolCat').addClass('d-none').text('');
+
+        if (r) {
+            $('#cboRolAmbito').val(r.tipo_ambito + ':' + r.id_ambito).prop('disabled', true);
+            $('#ayudaAmbitoFijo').removeClass('d-none');
+        } else {
+            // Nuevo rol: se propone el ámbito del filtro
+            const filtro = $('#cboFiltroAmbito').val();
+            if (filtro) $('#cboRolAmbito').val(filtro);
+            $('#cboRolAmbito').prop('disabled', false);
+            $('#ayudaAmbitoFijo').addClass('d-none');
+        }
+
+        $('#modalRolServicioTitulo').text(r ? T.editarRol : T.nuevoRol);
+        new bootstrap.Modal(document.getElementById('modalRolServicio')).show();
+    }
+
+    function guardarRolCatalogo() {
+        const nombre = $('#txtRolNombreCat').val().trim();
+        const ambito = $('#cboRolAmbito').val();
+        const $err = $('#mensajeErrorRolCat');
+
+        if (!nombre) { $err.removeClass('d-none').text(T.nombreObligatorio); return; }
+        if (!ambito) { $err.removeClass('d-none').text(T.eligeAmbito); return; }
+
+        const [tipo, idAmbito] = ambito.split(':');
+        const cal = $('#cboRolCalendario').val();
+
+        $.ajax({
+            url: urlGuardar,
+            type: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify({
+                id: parseInt($('#hidRolId').val()) || 0,
+                nombre: nombre,
+                tipo_ambito: tipo,
+                id_ambito: parseInt(idAmbito),
+                tipo_calendario: cal ? parseInt(cal) : null,
+                orden: parseInt($('#txtRolOrden').val()) || 0,
+                activo: $('#chkRolActivo').is(':checked')
+            }),
+            success: function (res) {
+                if (!res.success) { $err.removeClass('d-none').text(res.mensaje); return; }
+                bootstrap.Modal.getInstance(document.getElementById('modalRolServicio')).hide();
+                cargarRoles();
+                Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: res.mensaje, showConfirmButton: false, timer: 2500, timerProgressBar: true });
+            },
+            error: () => $err.removeClass('d-none').text(T.errorConexion)
+        });
+    }
+
+    function eliminarRolCatalogo(id) {
+        const r = rolesCargados.find(x => x.id === id);
+        if (!r) return;
+        Swal.fire({
+            title: fmt(T.eliminarRol, r.nombre),
+            text: r.personas > 0 ? fmt(T.eliminarRolTxt, r.personas) : '',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#d33',
+            confirmButtonText: T.eliminar,
+            cancelButtonText: T.cancelar
+        }).then(result => {
+            if (!result.isConfirmed) return;
+            $.post(urlEliminar, { id }, function (res) {
+                if (res.success) {
+                    cargarRoles();
+                    Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: res.mensaje, showConfirmButton: false, timer: 2500, timerProgressBar: true });
+                } else {
+                    Swal.fire('Error', res.mensaje, 'error');
+                }
+            });
+        });
+    }
+</script>
+}

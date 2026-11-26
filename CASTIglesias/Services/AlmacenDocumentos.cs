@@ -62,6 +62,18 @@ namespace CASTIglesias.Services
             catch (InvalidOperationException) { return false; }
         }
 
+        /// <summary>Borra el fichero si existe (logos y flyers del módulo Redes; los justificantes no se borran).</summary>
+        public void Borrar(string claveAlmacen)
+        {
+            try
+            {
+                var ruta = RutaDe(claveAlmacen);
+                if (File.Exists(ruta)) File.Delete(ruta);
+            }
+            catch (InvalidOperationException) { }
+            catch (IOException) { }
+        }
+
         public async Task<byte[]> LeerAsync(string claveAlmacen)
             => await File.ReadAllBytesAsync(RutaDe(claveAlmacen));
     }

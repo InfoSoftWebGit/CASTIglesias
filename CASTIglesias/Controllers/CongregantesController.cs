@@ -166,6 +166,9 @@ namespace CASTIglesias.Controllers
                     : TienePermisoSobreCongregante(data.id_miembro, CrearEditar);
                 if (!permitido) return SinPermiso();
 
+                if (string.IsNullOrWhiteSpace(data.telefono_movil))
+                    return Json(new { resultado = 0, mensaje = "El teléfono móvil es obligatorio." });
+
                 // Asignamos sede desde backend
                 data.id_sede = sedeID;
 
@@ -422,11 +425,16 @@ namespace CASTIglesias.Controllers
         #endregion CONTADORES
 
         #region MIEMBROS CON ZONAS, GRUPOS Y MINISTERIOS
+        // Zonas, grupos y ministerios se asignan en cualquier estado (Visitante,
+        // Simpatizante, Proceso o Miembro): una persona nueva puede entrar en un grupo
+        // de bienvenida y su líder la tiene a su cargo en Seguimiento. El permiso es
+        // el del estado REAL de la persona, como en el resto de acciones compartidas.
         [HttpGet]
         public IActionResult ObtenerMiembrosZonasGruposMinisterios(int idMiembro)
         {
             try
             {
+                if (!TienePermisoSobreCongregante(idMiembro, "")) return SinPermiso();
                 var lista = _cnMiembros.ObtenerMiembrosZonasGruposMinisterios(idMiembro);
                 return Json(new { zonas_grupos_ministerios = lista });
             }
@@ -438,15 +446,23 @@ namespace CASTIglesias.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        [RequierePermiso(nameof(Permisos.MiembrosCrearEditar), nameof(Permisos.ProcesoCrearEditar))]
-        public IActionResult GuardarZGM([FromBody] List<Miembro_zona_grupo_ministerio> lista)
+        /// <param name="idMiembro">
+        /// Persona a la que se le guardan las filas. Va aparte para poder guardar una
+        /// lista vacía (quitarle todo); si no llega, se toma de la primera fila.
+        /// </param>
+        public IActionResult GuardarZGM([FromBody] List<Miembro_zona_grupo_ministerio> lista, [FromQuery] int idMiembro = 0)
         {
-            if (lista == null || lista.Count == 0)
+            lista ??= new List<Miembro_zona_grupo_ministerio>();
+            if (idMiembro <= 0 && lista.Count > 0) idMiembro = lista[0].ID_miembro;
+            if (idMiembro <= 0)
                 return Json(new { resultado = false, mensaje = "La lista está vacía." });
+            if (lista.Any(x => x.ID_miembro != idMiembro))
+                return Json(new { resultado = false, mensaje = "Datos inválidos." });
+
+            if (!TienePermisoSobreCongregante(idMiembro, CrearEditar)) return SinPermiso();
 
             string mensaje;
             int sedeID = ObtenerIdSedeUsuario();
-            int idMiembro = lista[0].ID_miembro;
             bool resultado = _cnMiembros.SincronizarZGM(idMiembro, sedeID, lista, out mensaje);
             return Json(new { resultado, mensaje });
         }
@@ -635,6 +651,9 @@ namespace CASTIglesias.Controllers
                 if (data == null)
                     return Json(new { resultado = 0, mensaje = "Los datos del miembro son inválidos." });
 
+                if (string.IsNullOrWhiteSpace(data.telefono_movil))
+                    return Json(new { resultado = 0, mensaje = "El teléfono móvil es obligatorio." });
+
                 // Asignamos sede desde backend
                 data.id_sede = sedeID;
 
@@ -730,6 +749,9 @@ namespace CASTIglesias.Controllers
 
                 if (data == null)
                     return Json(new { resultado = 0, mensaje = "Los datos del miembro son inválidos." });
+
+                if (string.IsNullOrWhiteSpace(data.telefono_movil))
+                    return Json(new { resultado = 0, mensaje = "El teléfono móvil es obligatorio." });
 
                 // Asignamos sede desde backend
                 data.id_sede = sedeID;
@@ -840,6 +862,9 @@ namespace CASTIglesias.Controllers
 
                 if (data == null)
                     return Json(new { resultado = 0, mensaje = "Los datos del miembro son inválidos." });
+
+                if (string.IsNullOrWhiteSpace(data.telefono_movil))
+                    return Json(new { resultado = 0, mensaje = "El teléfono móvil es obligatorio." });
 
                 // Asignamos sede desde backend
                 data.id_sede = sedeID;
@@ -1037,7 +1062,7 @@ namespace CASTIglesias.Controllers
                 ViewBag.EsPastorSeguimiento = alcance.Total;
                 ViewBag.TieneAlcanceSeguimiento = alcance.TieneAlgo;
                 ViewBag.LiderVinculado = alcance.Total || alcance.IdMiembroLider != null;
-                ViewBag.TieneAsignados = alcance.MiembrosAsignados.Count > 0;
+                ViewBag.TieneAsignados = alcance.TieneLista;
                 ViewBag.EsSupervisorSeguimiento = alcance.EsSupervisor;
             }
             catch (Exception)
@@ -1277,6 +1302,30 @@ namespace CASTIglesias.Controllers
             }
         }
 
+        /// <summary>
+        /// Trayectoria de la persona: estados, zonas/grupos/ministerios y seguimientos
+        /// en una línea de tiempo. Mismo alcance que su historial de seguimiento.
+        /// </summary>
+        [HttpGet]
+        [RequierePermiso(nameof(Permisos.DetalleSeguimiento))]
+        public JsonResult ObtenerTrayectoriaMiembro(int idMiembro)
+        {
+            try
+            {
+                if (!_cnSeguimientoConfig.MiembroEnAlcance(AlcanceSeguimientoActual, idMiembro))
+                    return SinPermiso();
+
+                var data = _cnSeguimientoConfig.ObtenerTrayectoria(idMiembro);
+                return data == null
+                    ? Json(new { success = false, mensaje = "El miembro no existe." })
+                    : Json(new { success = true, data });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, mensaje = ErrorHelper.Mensaje(ex) });
+            }
+        }
+
         [HttpPost]
         [ValidateAntiForgeryToken]
         [RequierePermiso(nameof(Permisos.DetalleSeguimientoCrearEditar))]
@@ -1506,7 +1555,7 @@ namespace CASTIglesias.Controllers
             string[] cabeceras =
             [
                 "Encargado", "Zona", "Grupo", "Ministerio",
-                "Persona(s) a cargo", "Estado", "Teléfono", "Correo electrónico", "Sede"
+                "Área", "Persona(s) a cargo", "Estado", "Teléfono", "Correo electrónico", "Sede"
             ];
 
             hoja.Cell(1, 1).Value = "Encargados y personas a cargo";
@@ -1581,16 +1630,18 @@ namespace CASTIglesias.Controllers
             hoja.Cell(fila, 2).SetValue(encargado.nombre_zona ?? "—");
             hoja.Cell(fila, 3).SetValue(encargado.descripcion_grupo ?? "—");
             hoja.Cell(fila, 4).SetValue(encargado.descripcion_ministerio ?? "—");
-            hoja.Cell(fila, 5).SetValue(persona?.titulo ?? "Sin personas a cargo");
-            hoja.Cell(fila, 6).SetValue(persona?.estado ?? "");
+            // Área en la que la lleva (zona o ministerio): una persona puede salir en dos
+            hoja.Cell(fila, 5).SetValue(persona?.area ?? "");
+            hoja.Cell(fila, 6).SetValue(persona?.titulo ?? "Sin personas a cargo");
+            hoja.Cell(fila, 7).SetValue(persona?.estado ?? "");
             // Teléfonos y correos como texto: los teléfonos pueden traer prefijos y
             // espacios, y un cero inicial se perdería al guardarlos como número.
-            hoja.Cell(fila, 7).SetValue(persona?.telefono_movil ?? "");
-            hoja.Cell(fila, 8).SetValue(persona?.correo_electronico ?? "");
-            hoja.Cell(fila, 9).SetValue(persona?.nombre_sede ?? encargado.nombre_sede);
+            hoja.Cell(fila, 8).SetValue(persona?.telefono_movil ?? "");
+            hoja.Cell(fila, 9).SetValue(persona?.correo_electronico ?? "");
+            hoja.Cell(fila, 10).SetValue(persona?.nombre_sede ?? encargado.nombre_sede);
 
             if (persona == null)
-                hoja.Cell(fila, 5).Style.Font.SetItalic(true).Font.SetFontColor(XLColor.FromHtml("#b45309"));
+                hoja.Cell(fila, 6).Style.Font.SetItalic(true).Font.SetFontColor(XLColor.FromHtml("#b45309"));
         }
         #endregion Encargados y personas a cargo
 

@@ -99,8 +99,8 @@
                         <input type="email" class="form-control" id="txtCorreo_electronico" autocomplete="off">
                     </div>
                     <div class="col-sm-6 mb-3">
-                        <label for="txtTelefonoMovil" class="form-label">@L["Teléfono móvil"]</label>
-                        <input type="number" class="form-control" id="txtTelefonoMovil" autocomplete="off">
+                        <label for="txtTelefonoMovil" class="form-label">@L["Teléfono móvil"] <span class="text-danger">*</span></label>
+                        <input type="number" class="form-control" id="txtTelefonoMovil" autocomplete="off" required oninput="this.classList.remove('is-invalid')">
                     </div>
                     <div class="col-sm-4 mb-3">
                         <label for="txtEdad" class="form-label">@L["Edad"]</label>
@@ -300,6 +300,9 @@
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="https://cdn.jsdelivr.net/npm/gasparesganga-jquery-loading-overlay@2.1.7/dist/loadingoverlay.min.js"></script>
 
+    @* Modal de zonas, grupos y ministerios (común a los cuatro estados) *@
+    @await Html.PartialAsync("_ZonasGruposMinisterios")
+
     @* Columnas que se pueden descargar (comunes a los cuatro listados) *@
     @await Html.PartialAsync("_ColumnasExportacion")
 
@@ -366,7 +369,8 @@
             noSeAvanzo:          @Json.Serialize(L["No se pudo avanzar el estado."].Value),
             avanzarAMiembroTexto:@Json.Serialize(L["Se guardarán los cambios y el miembro pasará al estado Miembro. Si no tiene número de miembro, se le asignará automáticamente el siguiente disponible."].Value),
             camposObligatorios:  @Json.Serialize(L["Campos obligatorios"].Value),
-            camposObligatoriosTexto:@Json.Serialize(L["Nombre y apellido son obligatorios."].Value)
+            camposObligatoriosTexto:@Json.Serialize(L["Nombre y apellido son obligatorios."].Value),
+            telefonoObligatorio: @Json.Serialize(L["El teléfono móvil es obligatorio."].Value)
         });
 
         var tabladata;
@@ -437,6 +441,9 @@
                                 <button data-permiso="VisitantesCrearEditar" type="button" class="btn btn-primary btn-sm btn-editarMiembro">
                                     <i class="fas fa-pen"></i>
                                 </button>
+                                <button data-permiso="VisitantesCrearEditar" type="button" class="btn btn-info btn-sm btn-abrirModalZonasGruposMinisterios">
+                                    <i class="fas fa-sitemap"></i>
+                                </button>
                                 <button data-permiso="VisitantesEliminar" type="button" class="btn btn-danger btn-sm btn-eliminarMiembro">
                                     <i class="fas fa-trash"></i>
                                 </button>
@@ -483,6 +490,12 @@
                     .text(mostrandoBajas ? T.bajas : T.activos);
 
                 tabladata.ajax.url('@Url.Action("ListarVisitantes", "Congregantes")' + '?bajas=' + mostrandoBajas).load();
+            });
+
+            // Zonas, grupos y ministerios: un visitante puede entrar ya en un grupo
+            // de bienvenida para que su líder le haga seguimiento
+            $("#tablaMiembros tbody").on("click", ".btn-abrirModalZonasGruposMinisterios", function () {
+                abrirModalZonasGruposMinisterios(tabladata.row($(this).closest("tr")).data());
             });
 
             $("#tablaMiembros tbody").on("click", ".btn-editarMiembro", function () {
@@ -549,7 +562,7 @@
                 $("#txtNombres").val("");
                 $("#txtApellido").val("");
                 $("#txtCorreo_electronico").val("");
-                $("#txtTelefonoMovil").val("");
+                $("#txtTelefonoMovil").val("").removeClass("is-invalid");
                 $("#txtEdad").val("");
                 $("#cboSexo").val("");
                 $("#txtID_sede").val(loggedInSedeID);
@@ -583,7 +596,7 @@
                 $("#txtNombres").val(data.nombre_miembro || "");
                 $("#txtApellido").val(data.apellidos_miembro || "");
                 $("#txtCorreo_electronico").val(data.correo_electronico || "");
-                $("#txtTelefonoMovil").val(data.telefono_movil || "");
+                $("#txtTelefonoMovil").val(data.telefono_movil || "").removeClass("is-invalid");
                 $("#txtEdad").val(data.edad || "");
                 $("#cboSexo").val(data.sexo || "")
                 $("#txtID_sede").val(data.id_sede || loggedInSedeID);
@@ -632,12 +645,18 @@
         function GuardarMiembro() {
             const nombre = $("#txtNombres").val().trim();
             const apellido = $("#txtApellido").val().trim();
+            const telefonoMovil = ($("#txtTelefonoMovil").val() || "").trim();
 
             $("#txtNombres").toggleClass("is-invalid", !nombre);
             $("#txtApellido").toggleClass("is-invalid", !apellido);
+            $("#txtTelefonoMovil").toggleClass("is-invalid", !telefonoMovil);
 
             if (!nombre || !apellido) {
                 Swal.fire(T.camposObligatorios, T.camposObligatoriosTexto, "warning");
+                return;
+            }
+            if (!telefonoMovil) {
+                Swal.fire(T.camposObligatorios, T.telefonoObligatorio, "warning");
                 return;
             }
 

@@ -1,4 +1,5 @@
 using CapaEntidad;
+using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -144,6 +145,47 @@ namespace CapaDatos
                 System.Diagnostics.Debug.WriteLine($"Error ListarEncargadosConPersonasACargo: {ErrorHelper.Mensaje(ex)}");
                 return new List<EncargadoDTO>();
             }
+        }
+
+        /// <summary>
+        /// Fichas de esos miembros para el informe de encargados (sin las bajas, igual
+        /// que las personas a cargo).
+        /// </summary>
+        public List<PersonaACargoDTO> PersonasPorIds(ICollection<int> ids)
+        {
+            if (ids.Count == 0) return new List<PersonaACargoDTO>();
+            return _context.Miembros.AsNoTracking()
+                .Where(m => ids.Contains(m.id_miembro) && m.miembro_activo != "No")
+                .Select(m => new PersonaACargoDTO
+                {
+                    id_miembro = m.id_miembro,
+                    nombre_miembro = m.nombre_miembro,
+                    apellidos_miembro = m.apellidos_miembro,
+                    estado = m.estado,
+                    telefono_movil = m.telefono_movil,
+                    correo_electronico = m.correo_electronico,
+                    id_sede = m.id_sede
+                })
+                .ToList();
+        }
+
+        /// <summary>
+        /// Quién lidera cada uno de esos grupos o ministerios (una consulta para todos):
+        /// en el informe un colíder no sale "a cargo" de otro aunque sea miembro del
+        /// mismo grupo.
+        /// </summary>
+        public List<(int miembro, int grupo, int ministerio)> LideresDeAmbitos(ICollection<int> grupos, ICollection<int> ministerios)
+        {
+            if (grupos.Count == 0 && ministerios.Count == 0) return new();
+            var g = grupos.ToList();
+            var m = ministerios.ToList();
+            return _context.Lideres.AsNoTracking()
+                .Where(l => (l.ID_grupo > 0 && g.Contains(l.ID_grupo)) ||
+                            (l.ID_ministerio > 0 && m.Contains(l.ID_ministerio)))
+                .Select(l => new { l.ID_miembro, l.ID_grupo, l.ID_ministerio })
+                .ToList()
+                .Select(l => (l.ID_miembro, l.ID_grupo, l.ID_ministerio))
+                .ToList();
         }
 
         /// <summary>

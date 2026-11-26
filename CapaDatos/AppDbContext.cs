@@ -46,16 +46,28 @@ namespace CapaDatos
         public DbSet<Seguimiento> Seguimientos { get; set; }
         public DbSet<DetalleSeguimiento> DetallesSeguimiento { get; set; }
         public DbSet<Lider> Lideres { get; set; }
-        public DbSet<SeguimientoZonaLider> SeguimientoZonasLider { get; set; }
+        public DbSet<SeguimientoAmbitoLider> SeguimientoAmbitosLider { get; set; }
         public DbSet<SeguimientoAsignacion> SeguimientoAsignaciones { get; set; }
+
+        // Módulo Redes (Migrator 0004)
+        public DbSet<RedSocial> RedesSociales { get; set; }
+        public DbSet<RedSocialAcceso> RedesSocialesAcceso { get; set; }
+        public DbSet<FlyerLogo> FlyerLogos { get; set; }
+        public DbSet<CanvaPlantilla> CanvaPlantillas { get; set; }
+        public DbSet<Flyer> Flyers { get; set; }
+        public DbSet<FlyerLogoPosicion> FlyerLogosPosicion { get; set; }
+        public DbSet<CanvaConexion> CanvaConexiones { get; set; }
         public DbSet<Matrimonio> Matrimonios { get; set; }
         public DbSet<ConfigJovenes> ConfigJovenes { get; set; }
         public DbSet<Gasto> Gastos { get; set; }
         public DbSet<DetallePago> DetallePagos { get; set; }
+        public DbSet<CuentaBancaria> CuentasBancarias { get; set; }
         public DbSet<VistaUsuariosPermisos> VistaPermisosUsuarios { get; set; }
         public DbSet<Culto> Cultos { get; set; }
         public DbSet<BloqueCulto> BloquesCulto { get; set; }
         public DbSet<RequerimientoCulto> RequerimientosCulto { get; set; }
+        public DbSet<RolServicio> RolesServicio { get; set; }
+        public DbSet<MiembroRol> MiembroRoles { get; set; }
         public DbSet<Sala> Salas { get; set; }
         public DbSet<EventoCalendario> EventosCalendario { get; set; }
         public DbSet<CalendarioServicio> CalendariosServicio { get; set; }

@@ -130,7 +130,16 @@
                       '<th>' + escaparTextoEncargados(@Json.Serialize(L["Correo electrónico"].Value)) + '</th>' +
                     '</tr></thead><tbody>';
 
+                // Las personas vienen ordenadas por área (zona o ministerio): una fila
+                // de sección cada vez que cambia
+                var areaActual = null;
                 encargado.personas.forEach(function (persona) {
+                    if (persona.area !== areaActual) {
+                        areaActual = persona.area;
+                        html += '<tr class="table-light"><td colspan="4" class="fw-semibold small">' +
+                            '<i class="fas fa-map-marker-alt me-1 text-primary"></i>' +
+                            escaparTextoEncargados(window.tDato(areaActual || '—')) + '</td></tr>';
+                    }
                     html += '<tr>' +
                         '<td>' + (persona.es_pareja ? '<i class="fas fa-ring me-1 text-secondary"></i>' : '') +
                             escaparTextoEncargados(persona.titulo) + '</td>' +
@@ -175,7 +184,13 @@
                 '<th>' + escaparTextoEncargados(@Json.Serialize(L["Correo electrónico"].Value)) + '</th>' +
                 '</tr></thead><tbody>';
 
+            var areaImpresa = null;
             encargado.personas.forEach(function (persona) {
+                if (persona.area !== areaImpresa) {
+                    areaImpresa = persona.area;
+                    cuerpo += '<tr><td colspan="4"><strong>' +
+                        escaparTextoEncargados(window.tDato(areaImpresa || '—')) + '</strong></td></tr>';
+                }
                 cuerpo += '<tr>' +
                     '<td>' + escaparTextoEncargados(persona.titulo) + '</td>' +
                     '<td>' + escaparTextoEncargados(window.tDato(persona.estado)) + '</td>' +

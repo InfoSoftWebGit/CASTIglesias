@@ -46,12 +46,17 @@ namespace CapaEntidad
         public DateTime fecha { get; set; }
         public string rol_nombre { get; set; } = "";
 
+        // Rol del catálogo. Null en "Zona Responsable" y en calendarios guardados
+        // antes del catálogo de roles.
+        public int? ID_rol { get; set; }
+
         // Varias personas pueden cubrir el mismo rol el mismo día (2 de bienvenida,
         // 3 voces...): orden las distingue y permite sustituir solo a una de ellas.
         public short orden { get; set; } = 1;
 
-        // El generador trabaja con nombres, no con ID. Se rellena cuando la persona
-        // se elige a mano en la pantalla, que es cuando sí se conoce el congregante.
+        // Quién sirve. Lo rellena el generador y al sustituir a mano; es lo que usa
+        // la rotación para saber quién sirvió la semana anterior. Null en huecos y
+        // en calendarios guardados antes de que el generador lo guardara.
         public int? ID_miembro { get; set; }
 
         // Nombre guardado tal cual, como en diezmo o seguimiento: el calendario es una
@@ -83,6 +88,14 @@ namespace CapaEntidad
         public DateTime FechaFin { get; set; }
         public List<string> Roles { get; set; } = new();
         public List<EntradaCalendario> Entradas { get; set; } = new();
+
+        // Rol del catálogo de cada columna (clave = nombre en Roles). No incluye
+        // "Zona Responsable", que no es un rol.
+        public Dictionary<string, int> IdsRol { get; set; } = new();
+
+        // Cosas que conviene saber al generar: roles del culto sin vincular, roles
+        // sin nadie que los tenga...
+        public List<string> Avisos { get; set; } = new();
     }
 
     public class EntradaCalendario
@@ -95,6 +108,10 @@ namespace CapaEntidad
         // Solo en los calendarios guardados: el ID de cada asignación, en el mismo
         // orden que los nombres, para poder sustituir a una persona concreta.
         public Dictionary<string, List<int>> IdsAsignacion { get; set; } = new();
+
+        // Solo al generar: el ID de cada persona, en el mismo orden que los nombres,
+        // para guardarlo con la asignación.
+        public Dictionary<string, List<int>> IdsMiembro { get; set; } = new();
     }
 
     /// <summary>Cambio de una persona por otra en una asignación ya guardada.</summary>

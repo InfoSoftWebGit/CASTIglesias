@@ -196,7 +196,7 @@
                                     {
                                         <a class="nav-link collapsed-sub-item" href="@Url.Action("Diezmos", "Economia")">
                                             <div class="sb-nav-link-icon"><i class="fas fa-coins"></i></div>
-                                            @L["Diezmos"]
+                                            @L["Diezmos y Ofrendas"]
                                         </a>
                                     }
                                     @if (tieneAccesoTotal || permisosMiembro.Conceptos)
@@ -211,6 +211,10 @@
                                         <a class="nav-link collapsed-sub-item" href="@Url.Action("Gastos", "Economia")">
                                             <div class="sb-nav-link-icon"><i class="fas fa-file-invoice-dollar"></i></div>
                                             @L["Gastos"]
+                                        </a>
+                                        <a class="nav-link collapsed-sub-item" href="@Url.Action("CuentasBancarias", "Economia")">
+                                            <div class="sb-nav-link-icon"><i class="fas fa-university"></i></div>
+                                            @L["Cuentas bancarias"]
                                         </a>
                                     }
                                 </nav>
@@ -265,6 +269,15 @@
                                 </nav>
                             </div>
                         }
+
+                        <!-- REDES: redes sociales, accesos y flyers con Canva -->
+                        @if (tieneAccesoTotal || permisosMiembro.Redes)
+                        {
+                            <a class="nav-link" href="@Url.Action("Index", "Redes")">
+                                <div class="sb-nav-link-icon"><i class="fas fa-share-nodes"></i></div>
+                                @L["Redes"]
+                            </a>
+                        }
                         @if (tieneAccesoTotal || permisosMiembro.Ajustes)
                         {
                             <a class="nav-link collapsed" href="#" data-bs-toggle="collapse" data-bs-target="#collapseAjustes" aria-expanded="false">
@@ -290,6 +303,10 @@
                                         <a class="nav-link collapsed-sub-item" href="@Url.Action("Jovenes", "Ajustes")">
                                             <div class="sb-nav-link-icon"><i class="fas fa-user-friends"></i></div>
                                             @L["Jóvenes"]
+                                        </a>
+                                        <a class="nav-link collapsed-sub-item" href="@Url.Action("Roles", "Ajustes")">
+                                            <div class="sb-nav-link-icon"><i class="fas fa-user-tag"></i></div>
+                                            @L["Roles"]
                                         </a>
                                         <a class="nav-link collapsed-sub-item" href="@Url.Action("Servicios", "Ajustes")">
                                             <div class="sb-nav-link-icon"><i class="fas fa-church"></i></div>

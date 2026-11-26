@@ -10,10 +10,12 @@ namespace CapaNegocio
     public class CN_Lideres
     {
         private readonly CD_Lideres _capaDatos;
+        private readonly CD_SeguimientoConfig _seguimiento;
 
-        public CN_Lideres(CD_Lideres capaDatos)
+        public CN_Lideres(CD_Lideres capaDatos, CD_SeguimientoConfig seguimiento)
         {
             _capaDatos = capaDatos;
+            _seguimiento = seguimiento;
         }
 
         public List<object> ListarLideres(int sedeID)
@@ -91,6 +93,9 @@ namespace CapaNegocio
             var encargados = _capaDatos.ListarEncargadosConPersonasACargo(sedeID);
             if (encargados.Count == 0) return encargados;
 
+            CompletarConAlcanceDeSeguimiento(encargados);
+            encargados = UnirFilasDelMismoLider(encargados);
+
             // nombre normalizado -> ID del matrimonio al que pertenece
             var matrimonioPorNombre = new Dictionary<string, int>();
             foreach (var pareja in _capaDatos.ListarParejasSede(sedeID))
@@ -106,8 +111,14 @@ namespace CapaNegocio
 
             foreach (var bloque in bloques)
             {
+                // Dos líderes casados que llevan el mismo grupo traen a las mismas personas
+                bloque.personas = bloque.personas.GroupBy(p => (p.area, p.id_miembro)).Select(g => g.First()).ToList();
                 bloque.personas = AgruparPersonasPorMatrimonio(bloque.personas, matrimonioPorNombre);
-                bloque.total_personas = bloque.personas.Sum(p => p.es_pareja ? 2 : 1);
+                // Personas distintas: quien sale en dos áreas cuenta una vez
+                bloque.total_personas = bloque.personas
+                    .SelectMany(p => p.id_miembro_pareja is int pareja ? new[] { p.id_miembro, pareja } : new[] { p.id_miembro })
+                    .Distinct()
+                    .Count();
             }
 
             // Primero quien más gente lleva: es el orden en el que se revisa el
@@ -116,6 +127,93 @@ namespace CapaNegocio
                 .OrderByDescending(b => b.total_personas)
                 .ThenBy(b => b.titulo)
                 .ToList();
+        }
+
+        /// <summary>
+        /// Añade a cada encargado las personas que atiende según el seguimiento y no
+        /// solo las de la ficha (miembros.ID_responsable): las de los grupos y
+        /// ministerios que lidera y las asignadas en Ajustes → Seguimientos.
+        /// </summary>
+        /// <remarks>
+        /// Antes el informe solo miraba la ficha y no cuadraba con la configuración
+        /// del seguimiento (un líder con 2 asignados salía con 0). El alcance sale de
+        /// CD_SeguimientoConfig.AlcanceDeLider, la misma regla que usa el seguimiento.
+        ///
+        /// Un líder puede tener varias filas en lideres (una por zona, grupo o
+        /// ministerio): lo que no venía de la ficha se añade solo a su primera fila,
+        /// para no contarlo dos veces. Los colíderes de un grupo no salen a cargo
+        /// unos de otros.
+        /// </remarks>
+        private void CompletarConAlcanceDeSeguimiento(List<EncargadoDTO> encargados)
+        {
+            // Todo de una vez: personas por área de todos los líderes y quién lidera cada grupo
+            var ids = encargados.Select(e => e.id_miembro).Distinct().ToList();
+            var alcances = _seguimiento.AlcancesDeLideres(ids);
+            var porArea = _seguimiento.PersonasPorAreaDeLideres(ids);
+            var lideresDeAmbitos = _capaDatos.LideresDeAmbitos(
+                alcances.Values.SelectMany(a => a.Grupos).Distinct().ToList(),
+                alcances.Values.SelectMany(a => a.Ministerios).Distinct().ToList());
+
+            // Fichas de todas las personas (sin bajas), en una sola consulta
+            var fichas = _capaDatos.PersonasPorIds(porArea.Values.SelectMany(v => v.Select(x => x.miembro)).Distinct().ToList())
+                                   .ToDictionary(p => p.id_miembro);
+
+            foreach (var filas in encargados.GroupBy(e => e.id_miembro))
+            {
+                var alcance = alcances[filas.Key];
+                var colideres = lideresDeAmbitos
+                    .Where(l => (l.grupo > 0 && alcance.Grupos.Contains(l.grupo)) ||
+                                (l.ministerio > 0 && alcance.Ministerios.Contains(l.ministerio)))
+                    .Select(l => l.miembro)
+                    .ToHashSet();
+
+                // La lista sale entera del alcance (ficha + grupos + asignadas), con su
+                // área: sustituye a la que traía la consulta, que solo miraba la ficha.
+                // Va toda en la primera fila del líder; UnirFilasDelMismoLider junta el resto.
+                var ordenadas = filas.OrderBy(f => f.id_lider).ToList();
+                foreach (var f in ordenadas) f.personas = new List<PersonaACargoDTO>();
+
+                foreach (var (miembro, area) in porArea.GetValueOrDefault(filas.Key) ?? new())
+                {
+                    if (miembro == filas.Key || colideres.Contains(miembro)) continue;
+                    if (!fichas.TryGetValue(miembro, out var p)) continue; // de baja
+                    // Copia: la misma persona puede estar a cargo de dos líderes o en dos áreas
+                    ordenadas[0].personas.Add(new PersonaACargoDTO
+                    {
+                        id_miembro = p.id_miembro, area = area,
+                        nombre_miembro = p.nombre_miembro, apellidos_miembro = p.apellidos_miembro,
+                        estado = p.estado, telefono_movil = p.telefono_movil,
+                        correo_electronico = p.correo_electronico, id_sede = p.id_sede
+                    });
+                }
+            }
+        }
+
+        /// <summary>
+        /// Un líder con varias filas en lideres (una por zona, grupo o ministerio, o
+        /// alguna sin ninguno) sale en un solo bloque, con sus ámbitos unidos y todas
+        /// sus personas. Antes salía una vez por fila, y las filas sin personas
+        /// aparecían como "0 personas a cargo" junto a la buena.
+        /// </summary>
+        private static List<EncargadoDTO> UnirFilasDelMismoLider(List<EncargadoDTO> encargados)
+        {
+            var resultado = new List<EncargadoDTO>();
+            foreach (var filas in encargados.GroupBy(e => e.id_miembro))
+            {
+                var ordenadas = filas.OrderBy(f => f.id_lider).ToList();
+                var bloque = ordenadas[0];
+                bloque.ids_lideres = ordenadas.Select(f => f.id_lider).ToList();
+                foreach (var otra in ordenadas.Skip(1))
+                {
+                    bloque.personas.AddRange(otra.personas);
+                    bloque.nombre_zona = Unir(bloque.nombre_zona, otra.nombre_zona);
+                    bloque.descripcion_grupo = Unir(bloque.descripcion_grupo, otra.descripcion_grupo);
+                    bloque.descripcion_ministerio = Unir(bloque.descripcion_ministerio, otra.descripcion_ministerio);
+                }
+                bloque.personas = bloque.personas.GroupBy(p => (p.area, p.id_miembro)).Select(g => g.First()).ToList();
+                resultado.Add(bloque);
+            }
+            return resultado;
         }
 
         /// <summary>
@@ -136,7 +234,8 @@ namespace CapaNegocio
 
             foreach (var encargado in encargados)
             {
-                encargado.ids_lideres = new List<int> { encargado.id_lider };
+                // Ya viene con todas sus filas (UnirFilasDelMismoLider)
+                if (encargado.ids_lideres.Count == 0) encargado.ids_lideres = new List<int> { encargado.id_lider };
                 encargado.titulo = NombreCompleto(encargado.nombre_encargado, encargado.apellidos_encargado);
 
                 string nombre = Normalizar(encargado.titulo);
@@ -157,7 +256,7 @@ namespace CapaNegocio
                 // se le añade todo lo de esta fila.
                 bool mismaPersona = bloque.id_miembro == encargado.id_miembro;
 
-                bloque.ids_lideres.Add(encargado.id_lider);
+                bloque.ids_lideres.AddRange(encargado.ids_lideres);
                 bloque.personas.AddRange(encargado.personas);
                 bloque.nombre_zona = Unir(bloque.nombre_zona, encargado.nombre_zona);
                 bloque.descripcion_grupo = Unir(bloque.descripcion_grupo, encargado.descripcion_grupo);
@@ -187,14 +286,15 @@ namespace CapaNegocio
             List<PersonaACargoDTO> personas, Dictionary<string, int> matrimonioPorNombre)
         {
             var resultado = new List<PersonaACargoDTO>();
-            var entradaPorMatrimonio = new Dictionary<int, PersonaACargoDTO>();
-            var yaIncluidos = new HashSet<int>();
+            // Por área: los cónyuges solo se unen si los lleva en la misma área
+            var entradaPorMatrimonio = new Dictionary<(string, int), PersonaACargoDTO>();
+            var yaIncluidos = new HashSet<(string, int)>();
 
             foreach (var persona in personas)
             {
                 // Un mismo congregante puede llegar dos veces si el bloque ha unido
                 // varias filas de lideres del mismo encargado.
-                if (!yaIncluidos.Add(persona.id_miembro)) continue;
+                if (!yaIncluidos.Add((persona.area, persona.id_miembro))) continue;
 
                 persona.titulo = NombreCompleto(persona.nombre_miembro, persona.apellidos_miembro);
 
@@ -205,9 +305,9 @@ namespace CapaNegocio
                     continue;
                 }
 
-                if (!entradaPorMatrimonio.TryGetValue(idMatrimonio, out var entrada))
+                if (!entradaPorMatrimonio.TryGetValue((persona.area, idMatrimonio), out var entrada))
                 {
-                    entradaPorMatrimonio[idMatrimonio] = persona;
+                    entradaPorMatrimonio[(persona.area, idMatrimonio)] = persona;
                     resultado.Add(persona);
                     continue;
                 }
@@ -223,8 +323,11 @@ namespace CapaNegocio
                 entrada.correo_electronico = Unir(entrada.correo_electronico, persona.correo_electronico);
             }
 
+            // Por área (así se pinta, en secciones) y dentro de cada una por apellidos
             return resultado
-                .OrderBy(p => p.apellidos_miembro)
+                .OrderBy(p => p.area == CD_SeguimientoConfig.AreaSinZona ? 1 : 0)
+                .ThenBy(p => p.area)
+                .ThenBy(p => p.apellidos_miembro)
                 .ThenBy(p => p.nombre_miembro)
                 .ToList();
         }

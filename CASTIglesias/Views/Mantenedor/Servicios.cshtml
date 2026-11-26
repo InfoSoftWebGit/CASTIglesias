@@ -1,8 +1,6 @@
 ﻿@{
     ViewBag.Title = L["Servicios - "].Value + (ViewBag.NombreMinisterio as string);
     Layout = "~/Views/Shared/_Layout.cshtml";
-    var roles = ViewBag.Roles as string[] ?? new string[0];
-    bool esAlabanza = ViewBag.EsAlabanza == true;
 }
 <link rel="stylesheet" href="https://cdn.datatables.net/2.0.3/css/dataTables.bootstrap5.min.css" />
 <style>.ui-autocomplete { z-index: 9999 !important; }</style>
@@ -17,10 +15,14 @@
         <i class="@ViewBag.Icono me-1"></i> @L["Miembros del ministerio:"] <strong>@ViewBag.NombreMinisterio</strong>
     </div>
     <div class="table-responsive p-3">
-        <div class="mb-3">
+        <div class="mb-3 d-flex flex-wrap gap-2 align-items-center">
             <button data-permiso="MinisterioCrearEditar" type="button" class="btn btn-success" onclick="abrirModalNuevo()">
                 <i class="fas fa-plus me-1"></i> @L["Añadir miembro"]
             </button>
+            <a data-permiso="Ajustes" class="btn btn-outline-secondary"
+               href="@Url.Action("Roles", "Ajustes")?ambito=ministerio:@ViewBag.IdMinisterio">
+                <i class="fas fa-user-tag me-1"></i> @L["Roles del ministerio"]
+            </a>
         </div>
 
         <table id="tablaServicios" class="table table-bordered table-striped border-top" style="width: 100%">
@@ -28,11 +30,7 @@
                 <tr>
                     <th>@L["Nombre"]</th>
                     <th>@L["Apellidos"]</th>
-                    <th>@L["Rol"]</th>
-                    @if (esAlabanza)
-                    {
-                        <th>@L["Ministra"]</th>
-                    }
+                    <th>@L["Roles"]</th>
                     <th style="width: 100px;">@L["Acciones"]</th>
                 </tr>
             </thead>
@@ -50,8 +48,8 @@
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="@L["Cerrar"]"></button>
             </div>
             <div class="modal-body">
-                <input id="hdnIdAsignacion" type="hidden" value="0" />
-                <input id="txtIdMiembro"   type="hidden" value="0" />
+                <input id="hdnEsNuevo"   type="hidden" value="1" />
+                <input id="txtIdMiembro" type="hidden" value="0" />
 
                 <div class="row g-2">
                     <div class="col-12">
@@ -60,30 +58,37 @@
                                placeholder="@L["Busca por nombre o apellidos…"]" autocomplete="off" />
                     </div>
                     <div class="col-12">
-                        <label class="form-label">@L["Rol"]</label>
-                        <select class="form-select" id="cmbRol">
-                            <option value="">@L["-- Selecciona un rol --"]</option>
-                            @foreach (var rol in roles)
-                            {
-                                <option value="@rol">@rol</option>
-                            }
-                        </select>
+                        <label class="form-label d-block">@L["Roles"] <small class="text-muted">@L["(puede tener varios)"]</small></label>
+                        <div id="listaRoles" class="border rounded p-2" style="max-height: 240px; overflow-y: auto;"></div>
+                        <a href="#" class="small d-inline-block mt-2" id="lnkCrearRol">
+                            <i class="fas fa-plus-circle me-1"></i>@L["Crear un rol nuevo en este ministerio"]
+                        </a>
                     </div>
-                    @if (esAlabanza)
-                    {
-                        <div class="col-12">
-                            <label class="form-label">
-                                @L["¿Puede ministrar?"]
-                                <small class="text-muted ms-1">
-                                    @L["(Sí = puede dirigir el servicio de alabanza)"]
-                                </small>
-                            </label>
-                            <select class="form-select" id="cmbEsMinistra">
-                                <option value="No">@L["No"]</option>
-                                <option value="Si">@L["Sí"]</option>
-                            </select>
+
+                    <!-- Crear rol sin salir de la pantalla -->
+                    <div class="col-12 d-none" id="panelCrearRol">
+                        <div class="border rounded p-2 bg-light">
+                            <div class="row g-2 align-items-end">
+                                <div class="col-sm-6">
+                                    <label class="form-label small" for="txtNuevoRol">@L["Nombre"]</label>
+                                    <input type="text" id="txtNuevoRol" class="form-control form-control-sm" maxlength="60" placeholder="@L["Ej: Guitarrista"]" />
+                                </div>
+                                <div class="col-sm-6">
+                                    <label class="form-label small" for="cboNuevoRolCalendario">@L["Calendario"]</label>
+                                    <select id="cboNuevoRolCalendario" class="form-select form-select-sm">
+                                        <option value="">@L["Ninguno"]</option>
+                                        <option value="1">@L["Seguridad y Bienvenida"]</option>
+                                        <option value="2">@L["Alabanza"]</option>
+                                        <option value="3">@L["Audiovisuales"]</option>
+                                    </select>
+                                </div>
+                                <div class="col-12 text-end">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="btnCancelarCrearRol">@L["Cancelar"]</button>
+                                    <button type="button" class="btn btn-sm btn-success" onclick="crearRol()">@L["Crear rol"]</button>
+                                </div>
+                            </div>
                         </div>
-                    }
+                    </div>
                 </div>
                 <div class="row mt-3">
                     <div class="col-12">
@@ -113,22 +118,33 @@
         // "const T" propio: comparten ámbito global y una segunda declaración
         // const lanza SyntaxError que tumba este bloque <script> entero.
         window.T = Object.assign(window.T || {}, {
-            quitarDeServicio: @Json.Serialize(L["¿Quitar a {0} ({1})?"].Value),
+            quitarDelMinisterio:     @Json.Serialize(L["¿Quitar a {0} del ministerio? Perderá sus roles en él."].Value),
             anadirMiembroMinisterio: @Json.Serialize(L["Añadir miembro al ministerio"].Value),
+            editarRolesMiembro:      @Json.Serialize(L["Roles de {0}"].Value),
             error:                   @Json.Serialize(L["Error"].Value),
             errorConexion:           @Json.Serialize(L["Error de conexión."].Value),
             estasSeguro:             @Json.Serialize(L["¿Estás seguro?"].Value),
             no:                      @Json.Serialize(L["No"].Value),
             seleccionaMiembroLista:  @Json.Serialize(L["Selecciona un miembro de la lista de búsqueda."].Value),
-            si:                      @Json.Serialize(L["Sí"].Value),
             siQuitar:                @Json.Serialize(L["Sí, quitar"].Value),
-            sinRol:                  @Json.Serialize(L["sin rol"].Value)
+            sinRol:                  @Json.Serialize(L["sin rol"].Value),
+            marcaUnRol:              @Json.Serialize(L["Marca al menos un rol."].Value),
+            sinRolesMinisterio:      @Json.Serialize(L["Este ministerio todavía no tiene roles. Créalo aquí abajo."].Value),
+            desactivado:             @Json.Serialize(L["desactivado"].Value),
+            quitado:                 @Json.Serialize(L["Miembro quitado del ministerio."].Value),
+            guardando:               @Json.Serialize(L["Guardando..."].Value)
         });
 
         const idMinisterio   = @ViewBag.IdMinisterio;
-        const esAlabanza     = @(esAlabanza ? "true" : "false");
         const urlBuscarMiembros = '@Url.Action("BuscarMiembros", "Economia")';
+        const urlRolesMinisterio = '@Url.Action("ListarRolesMinisterio", "Mantenedor")';
+        const urlCrearRol        = '@Url.Action("CrearRolMinisterio", "Mantenedor")';
         let tabladata;
+        let rolesMinisterio = [];
+
+        function esc(v) {
+            return $('<div>').text(v == null ? '' : String(v)).html();
+        }
 
         function getFilaData(button) {
             const tr = $(button).closest("tr");
@@ -137,7 +153,40 @@
             return { tr, data };
         }
 
+        function cargarRolesMinisterio() {
+            return $.get(urlRolesMinisterio, { idMinisterio }, res => {
+                rolesMinisterio = res.success ? (res.data || []) : [];
+            });
+        }
+
+        // Casillas con los roles del ministerio. Los desactivados solo salen si el
+        // miembro ya los tiene, para poder quitárselos.
+        function pintarCasillas(marcados) {
+            const $l = $("#listaRoles").empty();
+            const visibles = rolesMinisterio.filter(r => r.activo || marcados.includes(r.id));
+            if (!visibles.length) {
+                $l.append(`<div class="text-muted small">${esc(T.sinRolesMinisterio)}</div>`);
+                return;
+            }
+            visibles.forEach(r => {
+                const idChk = 'chkRol' + r.id;
+                $l.append(`
+                    <div class="form-check">
+                        <input class="form-check-input chk-rol" type="checkbox" value="${r.id}" id="${idChk}" ${marcados.includes(r.id) ? 'checked' : ''}>
+                        <label class="form-check-label" for="${idChk}">
+                            ${esc(r.nombre)}${r.activo ? '' : ` <small class="text-muted">(${esc(T.desactivado)})</small>`}
+                        </label>
+                    </div>`);
+            });
+        }
+
+        function marcadosActuales() {
+            return $(".chk-rol:checked").map((_, el) => parseInt(el.value)).get();
+        }
+
         $(document).ready(function () {
+            cargarRolesMinisterio();
+
             // Autocomplete búsqueda de miembros
             $("#txtNombreMiembro").autocomplete({
                 source: (req, resp) => {
@@ -154,36 +203,12 @@
             });
             $("#txtNombreMiembro").on("input", () => $("#txtIdMiembro").val(0));
 
-            // Columnas DataTable
-            const columns = [
-                { data: "nombre_miembro" },
-                { data: "apellidos_miembro" },
-                { data: "rol_servicio", defaultContent: "" }
-            ];
-            if (esAlabanza) {
-                columns.push({
-                    data: "es_ministra",
-                    defaultContent: "No",
-                    render: v => v === "Si"
-                        ? '<span class="badge bg-success">' + T.si + '</span>'
-                        : '<span class="badge bg-secondary">No</span>'
-                });
-            }
-            columns.push({
-                data: null,
-                render: (d) =>
-                    `<div class="d-flex justify-content-center gap-2">
-                        <button data-permiso="MinisterioCrearEditar" class="btn btn-primary btn-sm btn-editarServicio" title="Editar rol">
-                            <i class="fas fa-pen"></i>
-                        </button>
-                        <button data-permiso="MinisterioEliminar" class="btn btn-danger btn-sm btn-eliminarServicio" title="Eliminar">
-                            <i class="fas fa-trash"></i>
-                        </button>
-                     </div>`,
-                orderable: false,
-                searchable: false,
-                width: "100px"
+            $("#lnkCrearRol").on("click", e => {
+                e.preventDefault();
+                $("#panelCrearRol").removeClass("d-none");
+                $("#txtNuevoRol").val("").trigger("focus");
             });
+            $("#btnCancelarCrearRol").on("click", () => $("#panelCrearRol").addClass("d-none"));
 
             tabladata = $("#tablaServicios").DataTable({
                 responsive: true,
@@ -195,7 +220,35 @@
                     dataType: "json",
                     dataSrc: "data"
                 },
-                columns,
+                columns: [
+                    { data: "nombre_miembro" },
+                    { data: "apellidos_miembro" },
+                    {
+                        data: "roles",
+                        render: (roles, tipo) => {
+                            roles = roles || [];
+                            if (tipo !== 'display') return roles.join(', ');
+                            return roles.length
+                                ? roles.map(r => `<span class="badge bg-primary me-1">${esc(r)}</span>`).join('')
+                                : `<span class="text-muted small">${esc(T.sinRol)}</span>`;
+                        }
+                    },
+                    {
+                        data: null,
+                        render: () =>
+                            `<div class="d-flex justify-content-center gap-2">
+                                <button data-permiso="MinisterioCrearEditar" class="btn btn-primary btn-sm btn-editarServicio" title="Editar roles">
+                                    <i class="fas fa-pen"></i>
+                                </button>
+                                <button data-permiso="MinisterioEliminar" class="btn btn-danger btn-sm btn-eliminarServicio" title="Quitar del ministerio">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                             </div>`,
+                        orderable: false,
+                        searchable: false,
+                        width: "100px"
+                    }
+                ],
                 language: window.dtLang ? { url: window.dtLang } : {},
                 initComplete: function () {
                     $('#tablaServicios thead').css({
@@ -212,14 +265,14 @@
                 if (data) abrirModalEdicion(data);
             });
 
-            // Eliminar
+            // Quitar del ministerio
             $("#tablaServicios tbody").on("click", ".btn-eliminarServicio", function () {
                 const { tr, data } = getFilaData(this);
                 if (!data) return;
 
                 Swal.fire({
                     title: T.estasSeguro,
-                    text: fmt(T.quitarDeServicio, `${data.nombre_miembro} ${data.apellidos_miembro}`, data.rol_servicio || T.sinRol),
+                    text: fmt(T.quitarDelMinisterio, `${data.nombre_miembro} ${data.apellidos_miembro}`),
                     icon: "warning",
                     showCancelButton: true,
                     confirmButtonText: T.siQuitar,
@@ -227,11 +280,11 @@
                 }).then(res => {
                     if (!res.isConfirmed) return;
                     $.post('@Url.Action("EliminarMiembroServicio", "Mantenedor")',
-                        { idAsignacion: data.id_asignacion },
+                        { idMiembro: data.id_miembro, idMinisterio },
                         r => {
                             if (r.resultado) {
                                 tabladata.row(tr).remove().draw(false);
-                                Swal.fire("Hecho", T.mRolEliminado, "success");
+                                Swal.fire("Hecho", T.quitado, "success");
                             } else {
                                 Swal.fire(T.error, r.mensaje || T.mNoEliminarPunto, "error");
                             }
@@ -243,54 +296,76 @@
 
         function abrirModalNuevo() {
             resetModal();
+            $("#hdnEsNuevo").val(1);
             $("#tituloModalServicio").text(T.anadirMiembroMinisterio);
-            $("#txtNombreMiembro").prop("disabled", false);
-            new bootstrap.Modal(document.getElementById("FormModalServicio")).show();
+            cargarRolesMinisterio().always(() => {
+                pintarCasillas([]);
+                new bootstrap.Modal(document.getElementById("FormModalServicio")).show();
+            });
         }
 
         function abrirModalEdicion(data) {
             resetModal();
-            $("#hdnIdAsignacion").val(data.id_asignacion);
+            const nombre = (data.nombre_miembro || '') + ' ' + (data.apellidos_miembro || '');
+            $("#hdnEsNuevo").val(0);
             $("#txtIdMiembro").val(data.id_miembro);
-            $("#txtNombreMiembro")
-                .val((data.nombre_miembro || '') + ' ' + (data.apellidos_miembro || ''))
-                .prop("disabled", true);
-            $("#cmbRol").val(data.rol_servicio || "");
-            if (esAlabanza) $("#cmbEsMinistra").val(data.es_ministra === "Si" ? "Si" : "No");
-            $("#tituloModalServicio").text(T.mEditarRolMiembro);
-            new bootstrap.Modal(document.getElementById("FormModalServicio")).show();
+            $("#txtNombreMiembro").val(nombre).prop("disabled", true);
+            $("#tituloModalServicio").text(fmt(T.editarRolesMiembro, nombre));
+            cargarRolesMinisterio().always(() => {
+                pintarCasillas(data.ids_roles || []);
+                new bootstrap.Modal(document.getElementById("FormModalServicio")).show();
+            });
         }
 
         function resetModal() {
-            $("#hdnIdAsignacion").val(0);
+            $("#hdnEsNuevo").val(1);
             $("#txtIdMiembro").val(0);
             $("#txtNombreMiembro").val("").prop("disabled", false);
-            $("#cmbRol").val("");
-            if (esAlabanza) $("#cmbEsMinistra").val("No");
+            $("#panelCrearRol").addClass("d-none");
             $("#mensajeError").addClass("d-none").text("");
         }
 
-        function GuardarServicio() {
-            const idAsignacion = parseInt($("#hdnIdAsignacion").val()) || 0;
-            const idMiembro    = parseInt($("#txtIdMiembro").val()) || 0;
-            const rol          = $("#cmbRol").val();
-            const esMinistra   = esAlabanza ? ($("#cmbEsMinistra").val() || "No") : "No";
+        function crearRol() {
+            const nombre = $("#txtNuevoRol").val().trim();
+            const cal = $("#cboNuevoRolCalendario").val();
+            if (!nombre) {
+                $("#mensajeError").removeClass("d-none").text(T.mNombreRolObligatorio);
+                return;
+            }
+            $.post(urlCrearRol, { idMinisterio, nombre, tipoCalendario: cal || null }, res => {
+                if (!res.success) {
+                    $("#mensajeError").removeClass("d-none").text(res.mensaje);
+                    return;
+                }
+                $("#mensajeError").addClass("d-none");
+                $("#panelCrearRol").addClass("d-none");
+                // Se conservan las casillas marcadas y se marca el rol recién creado
+                const marcados = marcadosActuales().concat([res.id]);
+                cargarRolesMinisterio().always(() => pintarCasillas(marcados));
+            }).fail(() => $("#mensajeError").removeClass("d-none").text(T.errorConexion));
+        }
 
-            if (idAsignacion === 0 && idMiembro <= 0) {
+        function GuardarServicio() {
+            const esNuevo   = $("#hdnEsNuevo").val() === "1";
+            const idMiembro = parseInt($("#txtIdMiembro").val()) || 0;
+            const idsRoles  = marcadosActuales();
+
+            if (idMiembro <= 0) {
                 $("#mensajeError").removeClass("d-none").text(T.seleccionaMiembroLista);
                 return;
             }
-            if (!rol) {
-                $("#mensajeError").removeClass("d-none").text(T.mDebesSeleccionarRol);
+            if (!idsRoles.length) {
+                $("#mensajeError").removeClass("d-none").text(T.marcaUnRol);
                 return;
             }
 
-            $(".modal-body").LoadingOverlay("show", { text: "Guardando..." });
+            $(".modal-body").LoadingOverlay("show", { text: T.guardando });
 
             $.ajax({
                 url: '@Url.Action("GuardarMiembroServicio", "Mantenedor")',
                 type: "POST",
-                data: { idMiembro, idMinisterio, rol, esMinistra, idAsignacion },
+                data: { idMiembro, idMinisterio, idsRoles, esNuevo },
+                traditional: true,
                 dataType: "json",
                 success: data => {
                     $(".modal-body").LoadingOverlay("hide");

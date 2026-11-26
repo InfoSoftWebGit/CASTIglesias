@@ -32,6 +32,7 @@ namespace CapaDatos
                             id_miembro = g.id_miembro,
                             nombre_miembro_completo = m.nombre_miembro + " " + m.apellidos_miembro,
                             tipo_cuenta = g.tipo_cuenta,
+                            id_cuenta_bancaria = g.id_cuenta_bancaria,
                             devuelto = g.devuelto,
                             fecha_gasto = g.fecha_gasto
                         };
@@ -57,6 +58,7 @@ namespace CapaDatos
                     cantidad    = obj.cantidad,
                     razon       = obj.razon,
                     tipo_cuenta = obj.tipo_cuenta,
+                    id_cuenta_bancaria = obj.id_cuenta_bancaria,
                     devuelto    = obj.devuelto,
                     fecha       = obj.fecha_gasto,
                     id_miembro  = obj.id_miembro
@@ -88,6 +90,7 @@ namespace CapaDatos
                 existente.razon = obj.razon;
                 existente.id_miembro = obj.id_miembro;
                 existente.tipo_cuenta = obj.tipo_cuenta;
+                existente.id_cuenta_bancaria = obj.id_cuenta_bancaria;
                 existente.devuelto = obj.devuelto;
                 existente.fecha_gasto = obj.fecha_gasto;
 
@@ -141,6 +144,7 @@ namespace CapaDatos
                             cantidad = d.cantidad,
                             razon = d.razon,
                             tipo_cuenta = d.tipo_cuenta,
+                            id_cuenta_bancaria = d.id_cuenta_bancaria,
                             devuelto = d.devuelto,
                             fecha = d.fecha,
                             id_miembro = d.id_miembro,
@@ -178,6 +182,7 @@ namespace CapaDatos
                 existente.cantidad = obj.cantidad;
                 existente.razon = obj.razon;
                 existente.tipo_cuenta = obj.tipo_cuenta;
+                existente.id_cuenta_bancaria = obj.id_cuenta_bancaria;
                 existente.devuelto = obj.devuelto;
                 existente.fecha = obj.fecha;
                 existente.id_miembro = obj.id_miembro;

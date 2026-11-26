@@ -1,0 +1,211 @@
+@*
+    Modal para asignar zonas, grupos y ministerios a un congregante, sea cual sea su
+    estado (Visitante, Simpatizante, Proceso o Miembro). Así una persona nueva puede
+    entrar, por ejemplo, en un grupo de bienvenida desde el primer día: el líder de
+    ese grupo la tiene a su cargo en Seguimiento (ver CD_SeguimientoConfig).
+
+    Uso: incluir DENTRO de @section scripts, después de cargar SweetAlert y
+    LoadingOverlay (lleva el modal y su propio <script>, que necesita jQuery):
+
+        @await Html.PartialAsync("_ZonasGruposMinisterios")
+
+    y desde la tabla llamar a abrirModalZonasGruposMinisterios(fila), donde fila
+    lleva id_miembro (y, si se quiere, nombre_miembro y apellidos_miembro para el
+    título).
+*@
+
+<div class="modal fade" id="modalZonagrupoministerioMiembro" tabindex="-1">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header text-white" style="background-color: #1E3A8A;">
+                <h5 class="modal-title">
+                    @L["Asignar Zonas / Grupos / Ministerios"]
+                    <span id="lblPersonaZGM" class="fw-normal"></span>
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="idMiembroZGM">
+                <p class="text-muted small mb-3">@L["Cada fila es un registro independiente. Un miembro puede tener varias filas con distintas combinaciones de zona, grupo y ministerio."]</p>
+                <table class="table table-bordered table-sm align-middle" id="tablaZGM">
+                    <thead class="table-dark">
+                        <tr>
+                            <th>@L["Zona"]</th>
+                            <th>@L["Grupo"]</th>
+                            <th>@L["Ministerio"]</th>
+                            <th style="width:50px;"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="bodyZGM"></tbody>
+                </table>
+                <button type="button" class="btn btn-outline-primary btn-sm mt-1" onclick="agregarFilaZGM()">
+                    <i class="fas fa-plus"></i> @L["Añadir fila"]
+                </button>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@L["Cerrar"]</button>
+                <button type="button" class="btn btn-success" id="btnGuardarZGM">@L["Guardar"]</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function () {
+        const TZ = {
+            sinZona:         @Json.Serialize(L["— Sin zona —"].Value),
+            sinGrupo:        @Json.Serialize(L["— Sin grupo —"].Value),
+            sinMinisterio:   @Json.Serialize(L["— Sin ministerio —"].Value),
+            noSeCargaron:    @Json.Serialize(L["No se pudo cargar las opciones de ZGM."].Value),
+            atencion:        @Json.Serialize(L["Atención"].Value),
+            filasVacias:     @Json.Serialize(L["Hay filas sin ninguna zona, grupo ni ministerio. Elimínalas o completa la selección."].Value),
+            guardado:        @Json.Serialize(L["Guardado"].Value),
+            guardadas:       @Json.Serialize(L["Asignaciones guardadas correctamente."].Value),
+            error:           @Json.Serialize(L["Error"].Value),
+            noSeGuardo:      @Json.Serialize(L["No se pudo guardar la información."].Value)
+        };
+        const urlsZGM = {
+            zonas:       '@Url.Action("ListarZonas", "Mantenedor")',
+            grupos:      '@Url.Action("ListarGrupos", "Mantenedor")',
+            ministerios: '@Url.Action("ListarMinisterios", "Mantenedor")',
+            actuales:    '@Url.Action("ObtenerMiembrosZonasGruposMinisterios", "Congregantes")',
+            guardar:     '@Url.Action("GuardarZGM", "Congregantes")'
+        };
+
+        let opcionesZonas = [], opcionesGrupos = [], opcionesMinisterios = [];
+
+        function esc(t) { return $('<div>').text(t == null ? '' : t).html(); }
+
+        function construirSelect(opciones, campoId, campoNombre, valorSeleccionado, placeholder) {
+            let html = `<select class="form-select form-select-sm"><option value="0">${esc(placeholder)}</option>`;
+            opciones.forEach(function (o) {
+                const sel = o[campoId] == valorSeleccionado ? 'selected' : '';
+                html += `<option value="${o[campoId]}" ${sel}>${esc(o[campoNombre])}</option>`;
+            });
+            return html + '</select>';
+        }
+
+        // Opciones del desplegable de grupos de una fila. Con zona elegida, solo los
+        // grupos de esa zona (si no, la lista sería enorme); sin zona, todos. El grupo
+        // ya guardado se mantiene aunque no sea de la zona, para no perderlo al abrir.
+        function opcionesGruposDeZona(idZona, idGrupoActual) {
+            return opcionesGrupos
+                .filter(g => !idZona || g.iD_zona == idZona || g.iD_grupo == idGrupoActual)
+                .map(g => ({
+                    ...g,
+                    labelGrupo: g.encargados ? `${g.descripcion} (${g.encargados})` : g.descripcion
+                }));
+        }
+
+        window.agregarFilaZGM = function (idZona, idGrupo, idMinisterio) {
+            idZona = idZona || 0;
+            idGrupo = idGrupo || 0;
+            $('#bodyZGM').append(`
+                <tr>
+                    <td class="celda-zona">${construirSelect(opcionesZonas, 'iD_zona', 'nombre_zona', idZona, TZ.sinZona)}</td>
+                    <td class="celda-grupo">${construirSelect(opcionesGruposDeZona(idZona, idGrupo), 'iD_grupo', 'labelGrupo', idGrupo, TZ.sinGrupo)}</td>
+                    <td>${construirSelect(opcionesMinisterios, 'id', 'descripcion', idMinisterio || 0, TZ.sinMinisterio)}</td>
+                    <td class="text-center">
+                        <button type="button" class="btn btn-danger btn-sm" onclick="$(this).closest('tr').remove()">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </td>
+                </tr>`);
+        };
+
+        // Al cambiar la zona se rehace la lista de grupos de esa fila. Si el grupo
+        // elegido no es de la nueva zona, se quita.
+        $(document).on('change', '#bodyZGM .celda-zona select', function () {
+            const idZona = parseInt($(this).val()) || 0;
+            const celda = $(this).closest('tr').find('.celda-grupo');
+            const actual = parseInt(celda.find('select').val()) || 0;
+            const grupo = opcionesGrupos.find(g => g.iD_grupo == actual);
+            const seQueda = grupo && (!idZona || grupo.iD_zona == idZona) ? actual : 0;
+            celda.html(construirSelect(opcionesGruposDeZona(idZona, seQueda), 'iD_grupo', 'labelGrupo', seQueda, TZ.sinGrupo));
+        });
+
+        // Si se elige un grupo sin haber elegido zona, se pone la zona del grupo
+        $(document).on('change', '#bodyZGM .celda-grupo select', function () {
+            const fila = $(this).closest('tr');
+            const zonaSel = fila.find('.celda-zona select');
+            if ((parseInt(zonaSel.val()) || 0) !== 0) return;
+            const grupo = opcionesGrupos.find(g => g.iD_grupo == $(this).val());
+            if (grupo && grupo.iD_zona && zonaSel.find(`option[value="${grupo.iD_zona}"]`).length) {
+                const idGrupo = grupo.iD_grupo;
+                zonaSel.val(grupo.iD_zona).trigger('change');
+                fila.find('.celda-grupo select').val(idGrupo);
+            }
+        });
+
+        window.abrirModalZonasGruposMinisterios = function (data) {
+            const idMiembro = data.id_miembro;
+            $('#idMiembroZGM').val(idMiembro);
+            $('#bodyZGM').empty();
+            const nombre = ((data.nombre_miembro || '') + ' ' + (data.apellidos_miembro || '')).trim();
+            $('#lblPersonaZGM').text(nombre ? '— ' + nombre : '');
+
+            $.LoadingOverlay("show");
+            $.when(
+                $.ajax({ url: urlsZGM.zonas, type: 'GET' }),
+                $.ajax({ url: urlsZGM.grupos, type: 'GET' }),
+                $.ajax({ url: urlsZGM.ministerios, type: 'GET' }),
+                $.ajax({ url: urlsZGM.actuales, type: 'GET', data: { idMiembro: idMiembro } })
+            ).done(function (zonasResp, gruposResp, ministeriosResp, zgmResp) {
+                opcionesZonas = zonasResp[0].data || [];
+                opcionesGrupos = gruposResp[0].data || [];
+                opcionesMinisterios = ministeriosResp[0].data || [];
+                const items = zgmResp[0].zonas_grupos_ministerios || [];
+                $.LoadingOverlay("hide");
+
+                if (items.length === 0) agregarFilaZGM();
+                else items.forEach(function (i) { agregarFilaZGM(i.iD_zona, i.iD_grupo, i.id_ministerio); });
+
+                $('#modalZonagrupoministerioMiembro').modal('show');
+            }).fail(function () {
+                $.LoadingOverlay("hide");
+                Swal.fire(TZ.error, TZ.noSeCargaron, "error");
+            });
+        };
+
+        $(document).on('click', '#btnGuardarZGM', function () {
+            const idMiembro = parseInt($('#idMiembroZGM').val());
+            const lista = [];
+            $('#bodyZGM tr').each(function () {
+                const s = $(this).find('select');
+                lista.push({
+                    ID_miembro: idMiembro,
+                    ID_zona: parseInt($(s[0]).val()) || 0,
+                    ID_grupo: parseInt($(s[1]).val()) || 0,
+                    ID_ministerio: parseInt($(s[2]).val()) || 0
+                });
+            });
+
+            if (lista.some(r => r.ID_zona === 0 && r.ID_grupo === 0 && r.ID_ministerio === 0)) {
+                Swal.fire(TZ.atencion, TZ.filasVacias, "warning");
+                return;
+            }
+
+            // idMiembro va en la URL para poder guardar una lista vacía (quitarle todo)
+            $.ajax({
+                url: urlsZGM.guardar + '?idMiembro=' + idMiembro,
+                type: 'POST',
+                contentType: 'application/json',
+                data: JSON.stringify(lista),
+                beforeSend: function () { $.LoadingOverlay("show"); },
+                success: function (resp) {
+                    $.LoadingOverlay("hide");
+                    if (resp.resultado) {
+                        Swal.fire(TZ.guardado, TZ.guardadas, "success");
+                        $('#modalZonagrupoministerioMiembro').modal('hide');
+                    } else {
+                        Swal.fire(TZ.error, resp.mensaje, "error");
+                    }
+                },
+                error: function () {
+                    $.LoadingOverlay("hide");
+                    Swal.fire(TZ.error, TZ.noSeGuardo, "error");
+                }
+            });
+        });
+    })();
+</script>

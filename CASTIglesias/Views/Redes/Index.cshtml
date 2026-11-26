@@ -1,0 +1,952 @@
+@using System.Security.Claims
+@{
+    ViewData["Title"] = L["Redes"].Value;
+    bool puedeConfigurarCanva = ViewBag.PuedeConfigurarCanva == true;
+    bool canvaConfigurado = ViewBag.CanvaConfigurado == true;
+    bool iaImagenes = ViewBag.IAImagenes == true;
+    string? mensajeCanva = ViewBag.MensajeCanva as string;
+    string nombreIglesia = User.FindFirst("NombreIglesia")?.Value ?? "";
+}
+<link rel="stylesheet" href="https://cdn.datatables.net/2.0.3/css/dataTables.bootstrap5.min.css" />
+
+<style>
+    .card-header-redes { background: linear-gradient(135deg, #1E3A8A 0%, #2563EB 100%); color: #fff; font-weight: 600; }
+    .chip-acceso { display: inline-flex; align-items: center; gap: .25rem; background: #eef2ff; color: #1e3a8a;
+                   border-radius: 999px; padding: .1rem .55rem; margin: .1rem; font-size: .8rem; }
+    .chip-acceso button { border: 0; background: none; color: #64748b; padding: 0 0 0 .15rem; line-height: 1; }
+    .logo-mini { width: 56px; height: 56px; object-fit: contain; background: repeating-conic-gradient(#e5e7eb 0 25%, #fff 0 50%) 50%/12px 12px; border-radius: 6px; }
+    .autocomplete-dropdown { position: absolute; z-index: 1060; max-height: 240px; overflow-y: auto; width: 100%; }
+    /* Vista previa esquemática: dónde va cada cosa en el flyer */
+    .fondo-opcion { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; cursor: pointer; border: 3px solid transparent; transition: border-color .15s; }
+    .fondo-opcion:hover { border-color: #93c5fd; }
+    .fondo-opcion.elegido { border-color: #2563eb; box-shadow: 0 0 0 2px #2563eb; }
+    .preview-flyer { position: relative; width: 100%; max-width: 260px; margin: 0 auto; background: linear-gradient(160deg,#1e3a8a,#f59e0b);
+                     border-radius: 8px; color: #fff; text-align: center; overflow: hidden; font-size: .7rem; }
+    .preview-flyer.post_cuadrado { aspect-ratio: 1/1; } .preview-flyer.post_vertical { aspect-ratio: 4/5; }
+    .preview-flyer.story { aspect-ratio: 9/16; } .preview-flyer.a4 { aspect-ratio: 210/297; }
+    .preview-flyer .slot { position: absolute; width: 22%; height: 13%; display: flex; align-items: center; justify-content: center; }
+    .preview-flyer .slot img { max-width: 100%; max-height: 100%; object-fit: contain; }
+    .preview-flyer .slot.vacio { border: 1px dashed rgba(255,255,255,.35); border-radius: 4px; }
+    .slot.sup_izq { top: 3%; left: 3%; } .slot.sup_centro { top: 3%; left: 39%; } .slot.sup_der { top: 3%; right: 3%; }
+    .slot.inf_izq { bottom: 3%; left: 3%; } .slot.inf_centro { bottom: 3%; left: 39%; } .slot.inf_der { bottom: 3%; right: 3%; }
+    .preview-flyer .centro { position: absolute; top: 20%; bottom: 20%; left: 6%; right: 6%; display: flex; flex-direction: column; justify-content: center; gap: .2rem; }
+    .preview-flyer .p-titulo { font-size: 1.05rem; font-weight: 800; text-transform: uppercase; line-height: 1.1; color: #fde047; }
+</style>
+
+<div class="container-fluid px-4">
+    <h1 class="mt-4">@L["Redes"]</h1>
+    <ol class="breadcrumb mb-4">
+        <li class="breadcrumb-item"><a href="@Url.Action("Index","Home")">@L["Inicio"]</a></li>
+        <li class="breadcrumb-item active">@L["Redes"]</li>
+    </ol>
+
+    @if (!string.IsNullOrEmpty(mensajeCanva))
+    {
+        <div class="alert alert-info alert-dismissible fade show">
+            <i class="fas fa-info-circle me-1"></i>@mensajeCanva
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+
+    <ul class="nav nav-tabs mb-3" role="tablist">
+        <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabRedes" type="button"><i class="fas fa-share-nodes me-1"></i>@L["Redes sociales"]</button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabFlyers" type="button"><i class="fas fa-image me-1"></i>@L["Flyers"]</button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabLogos" type="button"><i class="fas fa-shapes me-1"></i>@L["Logos"]</button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabCanva" type="button"><i class="fas fa-palette me-1"></i>Canva</button></li>
+    </ul>
+
+    <div class="tab-content">
+        <!-- ══════════ REDES SOCIALES ══════════ -->
+        <div class="tab-pane fade show active" id="tabRedes">
+            <div class="card shadow-sm mb-4">
+                <div class="card-header card-header-redes d-flex justify-content-between align-items-center">
+                    <span><i class="fas fa-share-nodes me-2"></i>@L["Cuentas de la iglesia y de sus grupos"]</span>
+                    <button data-permiso="RedesCrearEditar" class="btn btn-light btn-sm fw-semibold" onclick="abrirModalRed(null)">
+                        <i class="fas fa-plus me-1"></i>@L["Nueva red"]
+                    </button>
+                </div>
+                <div class="card-body">
+                    <p class="text-muted small mb-2">
+                        <i class="fas fa-lock me-1"></i>@L["Aquí no se guardan contraseñas: solo quién tiene acceso a cada cuenta y con qué rol."]
+                    </p>
+                    <div class="table-responsive">
+                        <table id="tablaRedes" class="table table-bordered table-sm align-middle" style="width:100%">
+                            <thead>
+                                <tr>
+                                    <th>@L["Plataforma"]</th>
+                                    <th>@L["Cuenta"]</th>
+                                    <th>@L["Pertenece a"]</th>
+                                    <th>@L["Miembros con acceso"]</th>
+                                    <th>@L["Estado"]</th>
+                                    <th style="width:110px"></th>
+                                </tr>
+                            </thead>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ══════════ FLYERS ══════════ -->
+        <div class="tab-pane fade" id="tabFlyers">
+            <div class="card shadow-sm mb-4">
+                <div class="card-header card-header-redes d-flex justify-content-between align-items-center">
+                    <span><i class="fas fa-image me-2"></i>@L["Flyers de eventos"]</span>
+                    <button data-permiso="RedesCrearEditar" class="btn btn-light btn-sm fw-semibold" onclick="abrirModalFlyer(null)">
+                        <i class="fas fa-plus me-1"></i>@L["Nuevo flyer"]
+                    </button>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table id="tablaFlyers" class="table table-bordered table-sm align-middle" style="width:100%">
+                            <thead>
+                                <tr>
+                                    <th>@L["Fecha"]</th>
+                                    <th>@L["Título"]</th>
+                                    <th>@L["Campaña"]</th>
+                                    <th>@L["Zona"]</th>
+                                    <th>@L["Plantilla"]</th>
+                                    <th>@L["Estado"]</th>
+                                    <th style="width:190px"></th>
+                                </tr>
+                            </thead>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ══════════ LOGOS ══════════ -->
+        <div class="tab-pane fade" id="tabLogos">
+            <div class="card shadow-sm mb-4">
+                <div class="card-header card-header-redes"><i class="fas fa-shapes me-2"></i>@L["Biblioteca de logos"]</div>
+                <div class="card-body">
+                    <form id="formLogo" class="row g-2 align-items-end mb-3" data-permiso="RedesCrearEditar" onsubmit="return false;">
+                        <div class="col-md-4">
+                            <label class="form-label small mb-1">@L["Imagen (PNG con fondo transparente recomendado)"]</label>
+                            <input type="file" id="fileLogo" class="form-control form-control-sm" accept="image/png,image/jpeg,image/webp" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small mb-1">@L["Nombre"]</label>
+                            <input type="text" id="txtNombreLogo" class="form-control form-control-sm" maxlength="100" placeholder="Vida y Familia Fuenlabrada" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small mb-1">@L["Posición por defecto"]</label>
+                            <select id="cboPosLogo" class="form-select form-select-sm"></select>
+                        </div>
+                        <div class="col-md-2">
+                            <button class="btn btn-primary btn-sm w-100" onclick="subirLogo()"><i class="fas fa-upload me-1"></i>@L["Subir"]</button>
+                        </div>
+                    </form>
+                    <div id="listaLogos" class="row g-3"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ══════════ CANVA ══════════ -->
+        <div class="tab-pane fade" id="tabCanva">
+            <div class="card shadow-sm mb-4">
+                <div class="card-header card-header-redes"><i class="fas fa-palette me-2"></i>@L["Conexión con Canva"]</div>
+                <div class="card-body">
+                    @if (!canvaConfigurado)
+                    {
+                        <div class="alert alert-warning small">
+                            <i class="fas fa-triangle-exclamation me-1"></i>
+                            @L["La integración con Canva todavía no está activada en el servidor. Los flyers se pueden preparar y guardar; se generarán en Canva cuando esté activa."]
+                        </div>
+                    }
+                    <div id="estadoCanva" class="mb-3"></div>
+                    @if (puedeConfigurarCanva && canvaConfigurado)
+                    {
+                        <div class="d-flex flex-wrap gap-2 mb-3">
+                            <a class="btn btn-primary btn-sm" href="@Url.Action("ConectarCanva", "Redes", new { modo = "propia" })">
+                                <i class="fas fa-link me-1"></i>@L["Conectar la cuenta de Canva de la iglesia"]
+                            </a>
+                            <button id="btnDesconectarCanva" class="btn btn-outline-danger btn-sm" style="display:none" onclick="desconectarCanva()">
+                                <i class="fas fa-unlink me-1"></i>@L["Desconectar"]
+                            </button>
+                        </div>
+                    }
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6 class="mb-0">@L["Plantillas disponibles"]</h6>
+                        <button data-permiso="RedesCrearEditar" class="btn btn-outline-secondary btn-sm" onclick="sincronizarPlantillas()">
+                            <i class="fas fa-rotate me-1"></i>@L["Sincronizar con Canva"]
+                        </button>
+                    </div>
+                    <div id="listaPlantillas" class="row g-3 mb-3"></div>
+                    <details class="small text-muted">
+                        <summary>@L["Cómo preparar una plantilla en Canva"]</summary>
+                        <ol class="mt-2">
+                            <li>@L["En Canva, crea el diseño y publícalo como plantilla de marca (Brand Template)."]</li>
+                            <li>@L["Con la app Autofill / Bulk create, conecta como campos los textos e imágenes que cambian, con estos nombres exactos:"]
+                                <br /><code>titulo, subtitulo, tipo_evento, campana, iglesia, fecha, fecha_corta, dia, mes, dia_semana, hora, lugar, zona, grupo, ministerio, organiza, predicador, frase, llamada</code>
+                                <br />@L["Imágenes:"] <code>fondo, logo_sup_izq, logo_sup_centro, logo_sup_der, logo_inf_izq, logo_inf_centro, logo_inf_der</code></li>
+                            <li>@L["Pulsa \"Sincronizar con Canva\". Solo aparecen las plantillas que tienen campos."]</li>
+                            <li>@L["Los campos que un flyer deja vacíos se borran en el diseño, y los logos que no usa se quedan transparentes."]</li>
+                        </ol>
+                    </details>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ══════════ MODAL RED ══════════ -->
+<div class="modal fade" id="modalRed" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title" id="tituloModalRed"></h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <input type="hidden" id="redId" value="0" />
+                <div class="row g-2">
+                    <div class="col-md-4">
+                        <label class="form-label">@L["Plataforma"]</label>
+                        <select id="redPlataforma" class="form-select"></select>
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label">@L["Cuenta"] *</label>
+                        <input id="redCuenta" class="form-control" maxlength="100" placeholder="@@vidayfamiliafuenlabrada" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">URL</label>
+                        <input id="redUrl" class="form-control" maxlength="300" placeholder="https://instagram.com/..." />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">@L["Pertenece a"]</label>
+                        <select id="redAmbito" class="form-select">
+                            <option value="iglesia">@L["La iglesia"]</option>
+                            <option value="grupo">@L["Un grupo"]</option>
+                            <option value="ministerio">@L["Un ministerio"]</option>
+                            <option value="zona">@L["Una zona"]</option>
+                        </select>
+                    </div>
+                    <div class="col-md-8" id="redDuenoCol" style="display:none">
+                        <label class="form-label">&nbsp;</label>
+                        <select id="redDueno" class="form-select"></select>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">@L["Descripción"]</label>
+                        <input id="redDescripcion" class="form-control" maxlength="300" />
+                    </div>
+                    <div class="col-12 form-check ms-2">
+                        <input id="redActiva" type="checkbox" class="form-check-input" checked />
+                        <label class="form-check-label" for="redActiva">@L["Activa"]</label>
+                    </div>
+                </div>
+
+                <div id="bloqueAccesos" class="mt-3" style="display:none">
+                    <hr />
+                    <h6>@L["Miembros con acceso"]</h6>
+                    <div class="row g-2 align-items-end mb-2" data-permiso="RedesCrearEditar">
+                        <div class="col-md-6 position-relative">
+                            <input id="accesoBuscar" class="form-control form-control-sm" placeholder="@L["Buscar miembro..."]" autocomplete="off" />
+                            <input type="hidden" id="accesoIdMiembro" value="0" />
+                            <div id="accesoDropdown" class="list-group autocomplete-dropdown" style="display:none"></div>
+                        </div>
+                        <div class="col-md-4"><select id="accesoRol" class="form-select form-select-sm"></select></div>
+                        <div class="col-md-2"><button class="btn btn-success btn-sm w-100" onclick="agregarAcceso()"><i class="fas fa-plus"></i></button></div>
+                    </div>
+                    <div id="listaAccesos"></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" data-bs-dismiss="modal">@L["Cerrar"]</button>
+                <button class="btn btn-primary" data-permiso="RedesCrearEditar" onclick="guardarRed()"><i class="fas fa-save me-1"></i>@L["Guardar"]</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ══════════ MODAL FLYER ══════════ -->
+<div class="modal fade" id="modalFlyer" tabindex="-1">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title" id="tituloModalFlyer"></h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <input type="hidden" id="flyerId" value="0" />
+                <div class="row g-3">
+                    <div class="col-lg-8">
+                        <h6 class="text-primary">@L["Evento"]</h6>
+                        <div class="row g-2">
+                            <div class="col-md-6"><label class="form-label small">@L["Título"] *</label><input id="fTitulo" class="form-control form-control-sm fprev" maxlength="120" placeholder="Decide agradecer" /></div>
+                            <div class="col-md-6"><label class="form-label small">@L["Subtítulo"]</label><input id="fSubtitulo" class="form-control form-control-sm fprev" maxlength="150" placeholder="Tu camino al gozo" /></div>
+                            <div class="col-md-6"><label class="form-label small">@L["Tipo de evento"]</label><input id="fTipo" class="form-control form-control-sm fprev" maxlength="100" placeholder="Reunión de jóvenes" /></div>
+                            <div class="col-md-6"><label class="form-label small">@L["Campaña (opcional)"]</label><input id="fCampana" class="form-control form-control-sm fprev" maxlength="120" placeholder="Campaña anual Vida y Familia" /></div>
+                            <div class="col-md-6"><label class="form-label small">@L["Nombre de la iglesia"]</label><input id="fIglesia" class="form-control form-control-sm fprev" maxlength="150" /></div>
+                            <div class="col-md-6"><label class="form-label small">@L["Quién predica"]</label><input id="fPredicador" class="form-control form-control-sm fprev" maxlength="120" placeholder="Ps. John Vargas" /></div>
+                            <div class="col-md-4"><label class="form-label small">@L["Fecha"] *</label><input id="fFecha" type="date" class="form-control form-control-sm fprev" /></div>
+                            <div class="col-md-4"><label class="form-label small">@L["Hora de inicio"]</label><input id="fHoraInicio" type="time" class="form-control form-control-sm fprev" /></div>
+                            <div class="col-md-4"><label class="form-label small">@L["Hora de fin"]</label><input id="fHoraFin" type="time" class="form-control form-control-sm fprev" /></div>
+                            <div class="col-md-12"><label class="form-label small">@L["Horario en texto (si hay varios pases, manda sobre las horas)"]</label><input id="fHorario" class="form-control form-control-sm fprev" maxlength="100" placeholder="12:00 y 18:00" /></div>
+                            <div class="col-md-12"><label class="form-label small">@L["Lugar"]</label><input id="fLugar" class="form-control form-control-sm fprev" maxlength="200" placeholder="Calle Nicolás Copérnico, 3 · Fuenlabrada" /></div>
+                            <div class="col-md-4"><label class="form-label small">@L["Zona que organiza"]</label><select id="fZona" class="form-select form-select-sm"></select></div>
+                            <div class="col-md-4"><label class="form-label small">@L["Grupo"]</label><select id="fGrupo" class="form-select form-select-sm"></select></div>
+                            <div class="col-md-4"><label class="form-label small">@L["Ministerio"]</label><select id="fMinisterio" class="form-select form-select-sm"></select></div>
+                            <div class="col-md-12"><label class="form-label small">@L["Frase o versículo"]</label><input id="fFrase" class="form-control form-control-sm fprev" maxlength="300" placeholder="Escoge agradecer para evitar las consecuencias de no hacerlo" /></div>
+                            <div class="col-md-6"><label class="form-label small">@L["Llamada a la acción"]</label><input id="fLlamada" class="form-control form-control-sm fprev" maxlength="100" /></div>
+                            <div class="col-md-6"><label class="form-label small">@L["Se publicará en"]</label><select id="fRed" class="form-select form-select-sm"></select></div>
+                        </div>
+
+                        <h6 class="text-primary mt-3">@L["Diseño"]</h6>
+                        <div class="row g-2">
+                            <div class="col-md-6"><label class="form-label small">@L["Plantilla de Canva"]</label><select id="fPlantilla" class="form-select form-select-sm"></select></div>
+                            <div class="col-md-6"><label class="form-label small">@L["Formato"]</label>
+                                <select id="fFormato" class="form-select form-select-sm">
+                                    <option value="post_vertical">@L["Post vertical (4:5)"]</option>
+                                    <option value="post_cuadrado">@L["Post cuadrado (1:1)"]</option>
+                                    <option value="story">@L["Story / Reel (9:16)"]</option>
+                                    <option value="a4">@L["Cartel A4"]</option>
+                                </select>
+                            </div>
+                        </div>
+                        <label class="form-label small mt-2 mb-1">@L["Logos y su posición"]</label>
+                        <div id="avisoPosiciones" class="form-text mb-1"></div>
+                        <div class="row g-2" id="gridLogos"></div>
+                        <h6 class="text-primary mt-3">@L["Imagen de fondo"]</h6>
+                        <div class="form-text mt-0 mb-2">@L["Imágenes y diseños de la carpeta \"Fondos\" de la cuenta de Canva de la iglesia. Si no eliges ninguno, el flyer lleva la imagen que trae la plantilla."]</div>
+                        <div id="avisoFondoPlantilla" class="alert alert-warning small py-1 px-2 mb-2" style="display:none">
+                            <i class="fas fa-triangle-exclamation me-1"></i>@L["La plantilla elegida no tiene el campo \"fondo\": el fondo no se aplicará. Añade en Canva un marco a página completa etiquetado \"fondo\", publica la plantilla y sincroniza."]
+                        </div>
+                        <div class="input-group input-group-sm mb-2">
+                            <input type="text" id="txtBuscarFondo" class="form-control" maxlength="100"
+                                   placeholder="@L["Filtrar por nombre: cruz, amanecer, bautismo..."]"
+                                   onkeydown="if (event.key === 'Enter') { event.preventDefault(); buscarFondos(1); }" />
+                            <button class="btn btn-outline-primary" type="button" onclick="buscarFondos(1)"><i class="fas fa-search"></i></button>
+                        </div>
+                        <div id="galeriaFondos" class="row g-2"></div>
+                        <div class="d-flex justify-content-between align-items-center mt-1 mb-2">
+                            <a href="https://www.canva.com/projects" target="_blank" rel="noopener" class="form-text"><i class="fas fa-folder-open me-1"></i>@L["Añadir imágenes a la carpeta Fondos en Canva"]</a>
+                            <button id="btnMasFondos" class="btn btn-link btn-sm p-0" type="button" style="display:none" onclick="buscarFondos(paginaFondos + 1)">@L["Ver más"] <i class="fas fa-arrow-right"></i></button>
+                        </div>
+                        @* Fondo con la IA de Canva: API en preview, solo donde Canva:IAImagenes está activo (QA) *@
+                        <div class="form-check form-switch" style="@(iaImagenes ? "" : "display:none")">
+                            <input class="form-check-input" type="checkbox" id="fFondoAuto" onchange="pintarFondo()" />
+                            <label class="form-check-label small" for="fFondoAuto">@L["Si no eliges ninguna, crear el fondo con la IA de Canva"]</label>
+                        </div>
+                        <div id="bloqueFondoAuto" class="mt-1" style="display:none">
+                            <label class="form-label small mb-1" for="fFondoDescripcion">@L["Describe cómo quieres el fondo (opcional)"]</label>
+                            <textarea id="fFondoDescripcion" class="form-control form-control-sm" rows="2" maxlength="300"
+                                      placeholder="@L["Ej.: una cruz en una colina al amanecer, tonos dorados y cielo con nubes"]"></textarea>
+                            <div class="form-text">@L["Si lo dejas vacío, se elige según el tipo de evento y el título."]</div>
+                        </div>
+                        <div class="mt-2" id="bloqueFondo" style="display:none">
+                            <label class="form-label small mb-1">@L["O sube tu propia foto (tiene prioridad)"]</label>
+                            <div class="input-group input-group-sm">
+                                <input type="file" id="fileFondo" class="form-control" accept="image/png,image/jpeg,image/webp" />
+                                <button class="btn btn-outline-secondary" data-permiso="RedesCrearEditar" onclick="subirFondo()">@L["Subir"]</button>
+                            </div>
+                            <div class="d-flex align-items-center gap-2 mt-1">
+                                <div id="estadoFondo" class="form-text m-0"></div>
+                                <button id="btnQuitarFondo" class="btn btn-link btn-sm p-0" data-permiso="RedesCrearEditar" style="display:none" onclick="quitarFondo()"></button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-lg-4">
+                        <h6 class="text-primary">@L["Vista previa de posiciones"]</h6>
+                        <div id="preview" class="preview-flyer post_vertical"></div>
+                        <p class="form-text text-center mt-1">@L["Es un esquema: el diseño final lo pone la plantilla de Canva."]</p>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" data-bs-dismiss="modal">@L["Cerrar"]</button>
+                <button class="btn btn-primary" data-permiso="RedesCrearEditar" onclick="guardarFlyer(false)"><i class="fas fa-save me-1"></i>@L["Guardar"]</button>
+                <button class="btn btn-success" data-permiso="RedesCrearEditar" onclick="guardarFlyer(true)"><i class="fas fa-wand-magic-sparkles me-1"></i>@L["Guardar y generar en Canva"]</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Ver imagen generada -->
+<div class="modal fade" id="modalImagen" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-body text-center"><img id="imgFlyer" class="img-fluid rounded" alt="flyer" /></div>
+            <div class="modal-footer"><a id="lnkDescargar" class="btn btn-primary"><i class="fas fa-download me-1"></i>@L["Descargar"]</a></div>
+        </div>
+    </div>
+</div>
+
+@section scripts {
+<script src="https://cdn.datatables.net/2.0.3/js/dataTables.min.js"></script>
+<script src="https://cdn.datatables.net/2.0.3/js/dataTables.bootstrap5.min.js"></script>
+<script>
+    const URLS = {
+        catalogos:   '@Url.Action("Catalogos", "Redes")',
+        miembros:    '@Url.Action("BuscarMiembros", "Redes")',
+        redes:       '@Url.Action("ListarRedes", "Redes")',
+        guardarRed:  '@Url.Action("GuardarRed", "Redes")',
+        eliminarRed: '@Url.Action("EliminarRed", "Redes")',
+        addAcceso:   '@Url.Action("AgregarAcceso", "Redes")',
+        delAcceso:   '@Url.Action("QuitarAcceso", "Redes")',
+        logos:       '@Url.Action("ListarLogos", "Redes")',
+        subirLogo:   '@Url.Action("SubirLogo", "Redes")',
+        actLogo:     '@Url.Action("ActualizarLogo", "Redes")',
+        delLogo:     '@Url.Action("EliminarLogo", "Redes")',
+        verLogo:     '@Url.Action("VerLogo", "Redes")',
+        flyers:      '@Url.Action("ListarFlyers", "Redes")',
+        flyer:       '@Url.Action("ObtenerFlyer", "Redes")',
+        guardarFly:  '@Url.Action("GuardarFlyer", "Redes")',
+        delFlyer:    '@Url.Action("EliminarFlyer", "Redes")',
+        fondo:       '@Url.Action("SubirFondo", "Redes")',
+        quitarFondo: '@Url.Action("QuitarFondo", "Redes")',
+        buscarFondos: '@Url.Action("BuscarFondos", "Redes")',
+        elegirFondo: '@Url.Action("ElegirFondo", "Redes")',
+        generar:     '@Url.Action("GenerarFlyer", "Redes")',
+        imagen:      '@Url.Action("ImagenFlyer", "Redes")',
+        canva:       '@Url.Action("EstadoCanva", "Redes")',
+        desconectar: '@Url.Action("DesconectarCanva", "Redes")',
+        sincronizar: '@Url.Action("SincronizarPlantillas", "Redes")'
+    };
+    const NOMBRE_IGLESIA = @Json.Serialize(nombreIglesia);
+    const TXT = {
+        nuevaRed: @Json.Serialize(L["Nueva red social"].Value),
+        editarRed: @Json.Serialize(L["Editar red social"].Value),
+        nuevoFlyer: @Json.Serialize(L["Nuevo flyer"].Value),
+        editarFlyer: @Json.Serialize(L["Editar flyer"].Value),
+        ninguno: @Json.Serialize(L["— Ninguno —"].Value),
+        sinAccesos: @Json.Serialize(L["Nadie tiene acceso registrado."].Value),
+        confirmar: @Json.Serialize(L["¿Seguro?"].Value),
+        guardaPrimero: @Json.Serialize(L["Guarda primero la red para añadir accesos."].Value),
+        generando: @Json.Serialize(L["Generando en Canva..."].Value),
+        sinPlantillas: @Json.Serialize(L["Todavía no hay plantillas. Conecta Canva y sincroniza."].Value),
+        posPlantilla: @Json.Serialize(L["Posiciones de logo que tiene la plantilla elegida:"].Value),
+        posLibre: @Json.Serialize(L["Sin plantilla elegida: puedes colocar logos en cualquier posición."].Value),
+        noConectado: @Json.Serialize(L["Canva no está conectado."].Value),
+        conectadoCon: @Json.Serialize(L["Conectado con la cuenta"].Value),
+        modoCongrega: @Json.Serialize(L["Cuenta de Congrega"].Value),
+        modoPropia: @Json.Serialize(L["Cuenta propia de la iglesia"].Value),
+        llamadaDefecto: @Json.Serialize(L["¡Te esperamos!"].Value),
+        fondoSubido: @Json.Serialize(L["Hay una foto de fondo subida."].Value),
+        fondoCanvaIA: @Json.Serialize(L["Fondo creado con la IA de Canva."].Value),
+        fondoGaleria: @Json.Serialize(L["Fondo de Canva:"].Value),
+        fondoPlantilla: @Json.Serialize(L["Sin fondo elegido: se usará la imagen de la plantilla."].Value),
+        fondoPendiente: @Json.Serialize(L["El fondo se creará con la IA de Canva al generar el flyer."].Value),
+        otroFondo: @Json.Serialize(L["Otro fondo"].Value),
+        quitarFondo: @Json.Serialize(L["Quitar foto"].Value),
+        buscandoFondos: @Json.Serialize(L["Cargando fondos de Canva..."].Value),
+        sinFondos: @Json.Serialize(L["No hay imágenes ni diseños en la carpeta Fondos de Canva (o ninguno coincide con el filtro)."].Value),
+        fondoElegido: @Json.Serialize(L["Fondo elegido de la galería:"].Value)
+    };
+    let fondoActual = null;  // { origen, credito, credito_url } del flyer abierto
+    let fondoPendiente = null; // foto elegida antes de guardar el flyer { id, autor, url }
+    let paginaFondos = 1;
+    const POSICIONES = {
+        sup_izq: @Json.Serialize(L["Arriba izquierda"].Value), sup_centro: @Json.Serialize(L["Arriba centro"].Value),
+        sup_der: @Json.Serialize(L["Arriba derecha"].Value), inf_izq: @Json.Serialize(L["Abajo izquierda"].Value),
+        inf_centro: @Json.Serialize(L["Abajo centro"].Value), inf_der: @Json.Serialize(L["Abajo derecha"].Value)
+    };
+    const PLATAFORMAS = { instagram: ['Instagram', 'fab fa-instagram'], facebook: ['Facebook', 'fab fa-facebook'], tiktok: ['TikTok', 'fab fa-tiktok'],
+        youtube: ['YouTube', 'fab fa-youtube'], x: ['X', 'fab fa-x-twitter'], whatsapp: ['WhatsApp', 'fab fa-whatsapp'],
+        telegram: ['Telegram', 'fab fa-telegram'], web: ['Web', 'fas fa-globe'], otra: ['Otra', 'fas fa-share-nodes'] };
+    const ROLES = { administrador: @Json.Serialize(L["Administrador"].Value), editor: @Json.Serialize(L["Editor"].Value),
+        moderador: @Json.Serialize(L["Moderador"].Value), analista: @Json.Serialize(L["Analista"].Value) };
+    const ESTADOS = { borrador: ['secondary', @Json.Serialize(L["Borrador"].Value)], generado: ['success', @Json.Serialize(L["Generado"].Value)], error: ['danger', 'Error'] };
+
+    let catalogos = { grupos: [], ministerios: [], zonas: [] }, logos = [], plantillas = [], redes = [];
+    let tablaRedes, tablaFlyers;
+
+    const esc = s => $('<div>').text(s == null ? '' : String(s)).html();
+    const opciones = (lista, vacio) => (vacio ? '<option value="">' + esc(vacio) + '</option>' : '') +
+        lista.map(x => '<option value="' + x.id + '">' + esc(x.nombre) + '</option>').join('');
+    function aviso(res) {
+        Swal.fire(res.resultado ? '' : 'Error', res.mensaje || '', res.resultado ? 'success' : 'error');
+    }
+    function post(url, data) { return $.post(url, data); }
+    function postJson(url, obj) { return $.ajax({ url, type: 'POST', contentType: 'application/json', data: JSON.stringify(obj) }); }
+
+    $(function () {
+        $('#redPlataforma').html(Object.keys(PLATAFORMAS).map(k => '<option value="' + k + '">' + PLATAFORMAS[k][0] + '</option>').join(''));
+        $('#accesoRol').html(Object.keys(ROLES).map(k => '<option value="' + k + '">' + esc(ROLES[k]) + '</option>').join(''));
+        $('#cboPosLogo').html('<option value="">' + esc(TXT.ninguno) + '</option>' +
+            Object.keys(POSICIONES).map(k => '<option value="' + k + '">' + esc(POSICIONES[k]) + '</option>').join(''));
+
+        $.get(URLS.catalogos, function (c) {
+            catalogos = c;
+            $('#fZona').html(opciones(c.zonas, TXT.ninguno));
+            $('#fGrupo').html(opciones(c.grupos, TXT.ninguno));
+            $('#fMinisterio').html(opciones(c.ministerios, TXT.ninguno));
+        });
+
+        // ── Tabla de redes ──
+        tablaRedes = $('#tablaRedes').DataTable({
+            ajax: { url: URLS.redes, dataSrc: function (j) { redes = j.data || []; return redes; } },
+            columns: [
+                { data: 'plataforma', render: p => { const d = PLATAFORMAS[p] || PLATAFORMAS.otra; return '<i class="' + d[1] + ' me-1"></i>' + d[0]; } },
+                { data: null, render: r => r.url && /^https?:\/\//i.test(r.url)
+                    ? '<a href="' + esc(r.url) + '" target="_blank" rel="noopener noreferrer">' + esc(r.nombre_cuenta) + '</a>' : esc(r.nombre_cuenta) },
+                { data: 'pertenece', render: esc },
+                { data: 'accesos', orderable: false, render: a => (a || []).map(x => '<span class="chip-acceso">' + esc(x.nombre) + ' · ' + esc(ROLES[x.rol] || x.rol) + '</span>').join('') || '<span class="text-muted small">—</span>' },
+                { data: 'activa', render: a => a ? '<span class="badge bg-success">Activa</span>' : '<span class="badge bg-secondary">Inactiva</span>' },
+                { data: null, orderable: false, render: r =>
+                    '<button class="btn btn-sm btn-warning me-1" onclick="abrirModalRed(' + r.id + ')"><i class="fas fa-edit"></i></button>' +
+                    '<button data-permiso="RedesEliminar" class="btn btn-sm btn-danger" onclick="eliminarRed(' + r.id + ')"><i class="fas fa-trash"></i></button>' }
+            ],
+            language: window.dtLang ? { url: window.dtLang } : {}
+        });
+
+        $('#redAmbito').on('change', pintarDueno);
+
+        // ── Tabla de flyers ──
+        tablaFlyers = $('#tablaFlyers').DataTable({
+            ajax: { url: URLS.flyers, dataSrc: 'data' },
+            order: [[0, 'desc']],
+            columns: [
+                { data: 'fecha_evento', render: (f, t) => t === 'display' && f ? f.split('-').reverse().join('/') : f },
+                { data: null, render: f => esc(f.titulo) + (f.tipo_evento ? '<br><small class="text-muted">' + esc(f.tipo_evento) + '</small>' : '') },
+                { data: 'campana', render: v => esc(v || '—') },
+                { data: 'zona', render: v => esc(v ? (window.tDato ? tDato(v) : v) : '—') },
+                { data: 'plantilla', render: v => esc(v || '—') },
+                { data: null, render: f => { const e = ESTADOS[f.estado] || ESTADOS.borrador;
+                    return '<span class="badge bg-' + e[0] + '"' + (f.error ? ' title="' + esc(f.error) + '"' : '') + '>' + esc(e[1]) + '</span>'; } },
+                { data: null, orderable: false, render: f =>
+                    (f.tiene_imagen ? '<button class="btn btn-sm btn-outline-primary me-1" title="Ver" onclick="verImagen(' + f.id + ')"><i class="fas fa-eye"></i></button>' : '') +
+                    (f.canva_edit_url ? '<a class="btn btn-sm btn-outline-info me-1" title="Editar en Canva" target="_blank" rel="noopener noreferrer" href="' + esc(f.canva_edit_url) + '"><i class="fas fa-palette"></i></a>' : '') +
+                    '<button data-permiso="RedesCrearEditar" class="btn btn-sm btn-success me-1" title="Generar en Canva" onclick="generar(' + f.id + ')"><i class="fas fa-wand-magic-sparkles"></i></button>' +
+                    '<button class="btn btn-sm btn-warning me-1" onclick="abrirModalFlyer(' + f.id + ')"><i class="fas fa-edit"></i></button>' +
+                    '<button data-permiso="RedesEliminar" class="btn btn-sm btn-danger" onclick="eliminarFlyer(' + f.id + ')"><i class="fas fa-trash"></i></button>' }
+            ],
+            language: window.dtLang ? { url: window.dtLang } : {}
+        });
+
+        cargarLogos();
+        cargarCanva();
+
+        $('.fprev, #fFormato').on('input change', pintarPreview);
+        $('#fPlantilla').on('change', function () { pintarGridLogos(leerLogosGrid()); });
+        $(document).on('change', '.sel-logo', pintarPreview);
+    });
+
+    // ══════════ REDES ══════════
+    function pintarDueno() {
+        const ambito = $('#redAmbito').val();
+        const lista = ambito === 'grupo' ? catalogos.grupos : ambito === 'ministerio' ? catalogos.ministerios : ambito === 'zona' ? catalogos.zonas : null;
+        $('#redDuenoCol').toggle(!!lista);
+        if (lista) $('#redDueno').html(opciones(lista));
+    }
+
+    function abrirModalRed(id) {
+        const r = id ? redes.find(x => x.id === id) : null;
+        $('#tituloModalRed').text(r ? TXT.editarRed : TXT.nuevaRed);
+        $('#redId').val(r ? r.id : 0);
+        $('#redPlataforma').val(r ? r.plataforma : 'instagram');
+        $('#redCuenta').val(r ? r.nombre_cuenta : '');
+        $('#redUrl').val(r ? r.url || '' : '');
+        $('#redDescripcion').val(r ? r.descripcion || '' : '');
+        $('#redActiva').prop('checked', r ? r.activa : true);
+        const ambito = !r ? 'iglesia' : r.id_grupo ? 'grupo' : r.id_ministerio ? 'ministerio' : r.id_zona ? 'zona' : 'iglesia';
+        $('#redAmbito').val(ambito); pintarDueno();
+        if (r) $('#redDueno').val(r.id_grupo || r.id_ministerio || r.id_zona || '');
+        $('#bloqueAccesos').toggle(!!r);
+        pintarAccesos(r);
+        $('#modalRed').modal('show');
+        aplicarPermisosEnDom('#modalRed');
+    }
+
+    function pintarAccesos(r) {
+        const cont = $('#listaAccesos').empty();
+        if (!r) return;
+        if (!(r.accesos || []).length) { cont.html('<span class="text-muted small">' + esc(TXT.sinAccesos) + '</span>'); return; }
+        r.accesos.forEach(a => {
+            const chip = $('<span class="chip-acceso">').text(a.nombre + ' · ' + (ROLES[a.rol] || a.rol));
+            if (puedePermiso('RedesCrearEditar'))
+                chip.append($('<button type="button" title="Quitar">&times;</button>').on('click', () => quitarAcceso(a.id)));
+            cont.append(chip);
+        });
+    }
+
+    function guardarRed() {
+        const ambito = $('#redAmbito').val(), dueno = parseInt($('#redDueno').val()) || null;
+        postJson(URLS.guardarRed, {
+            ID: parseInt($('#redId').val()) || 0,
+            Plataforma: $('#redPlataforma').val(),
+            Nombre_cuenta: $('#redCuenta').val(),
+            Url: $('#redUrl').val(),
+            Descripcion: $('#redDescripcion').val(),
+            Activa: $('#redActiva').is(':checked'),
+            ID_grupo: ambito === 'grupo' ? dueno : null,
+            ID_ministerio: ambito === 'ministerio' ? dueno : null,
+            ID_zona: ambito === 'zona' ? dueno : null
+        }).done(res => { aviso(res); if (res.resultado) { $('#modalRed').modal('hide'); tablaRedes.ajax.reload(); } });
+    }
+
+    function eliminarRed(id) {
+        Swal.fire({ title: TXT.confirmar, icon: 'warning', showCancelButton: true }).then(r => {
+            if (r.isConfirmed) post(URLS.eliminarRed, { id }).done(res => { aviso(res); tablaRedes.ajax.reload(); });
+        });
+    }
+
+    let timerAcceso;
+    $('#accesoBuscar').on('input', function () {
+        const term = $(this).val().trim(); $('#accesoIdMiembro').val(0);
+        clearTimeout(timerAcceso);
+        if (term.length < 2) { $('#accesoDropdown').hide().empty(); return; }
+        timerAcceso = setTimeout(() => $.get(URLS.miembros, { term }, res => {
+            const dd = $('#accesoDropdown').empty();
+            (res.data || []).forEach(m => $('<button type="button" class="list-group-item list-group-item-action">').text(m.nombre)
+                .on('mousedown', e => { e.preventDefault(); $('#accesoIdMiembro').val(m.id); $('#accesoBuscar').val(m.nombre); dd.hide(); })
+                .appendTo(dd));
+            dd.toggle((res.data || []).length > 0);
+        }), 300);
+    }).on('blur', () => setTimeout(() => $('#accesoDropdown').hide(), 150));
+
+    function recargarRedYModal() {
+        const id = parseInt($('#redId').val());
+        tablaRedes.ajax.reload(() => pintarAccesos(redes.find(x => x.id === id)), false);
+    }
+
+    function agregarAcceso() {
+        const idRed = parseInt($('#redId').val()), idMiembro = parseInt($('#accesoIdMiembro').val());
+        if (!idRed) { Swal.fire('', TXT.guardaPrimero, 'info'); return; }
+        post(URLS.addAcceso, { idRed, idMiembro, rol: $('#accesoRol').val() }).done(res => {
+            if (!res.resultado) { aviso(res); return; }
+            $('#accesoBuscar').val(''); $('#accesoIdMiembro').val(0);
+            recargarRedYModal();
+        });
+    }
+
+    function quitarAcceso(id) {
+        post(URLS.delAcceso, { id }).done(res => { if (!res.resultado) aviso(res); recargarRedYModal(); });
+    }
+
+    // ══════════ LOGOS ══════════
+    function cargarLogos() {
+        $.get(URLS.logos, res => {
+            logos = res.data || [];
+            const cont = $('#listaLogos').empty();
+            logos.forEach(l => {
+                const col = $('<div class="col-6 col-md-3 col-xl-2">');
+                const card = $('<div class="border rounded p-2 text-center h-100">').appendTo(col);
+                card.append($('<img class="logo-mini mb-1">').attr('src', URLS.verLogo + '?id=' + l.id).attr('alt', l.nombre));
+                card.append($('<div class="small fw-semibold text-truncate">').text(l.nombre));
+                card.append($('<div class="small text-muted">').text(l.posicion_defecto ? POSICIONES[l.posicion_defecto] : '—'));
+                if (puedePermiso('RedesEliminar'))
+                    card.append($('<button class="btn btn-sm btn-outline-danger mt-1"><i class="fas fa-trash"></i></button>').on('click', () => eliminarLogo(l.id)));
+                cont.append(col);
+            });
+            pintarGridLogos(leerLogosGrid());
+        });
+    }
+
+    function subirLogo() {
+        const f = $('#fileLogo')[0].files[0];
+        const fd = new FormData();
+        if (f) fd.append('fichero', f);
+        fd.append('nombre', $('#txtNombreLogo').val());
+        fd.append('posicion', $('#cboPosLogo').val());
+        $.ajax({ url: URLS.subirLogo, type: 'POST', data: fd, processData: false, contentType: false }).done(res => {
+            aviso(res);
+            if (res.resultado) { $('#formLogo')[0].reset(); cargarLogos(); }
+        });
+    }
+
+    function eliminarLogo(id) {
+        Swal.fire({ title: TXT.confirmar, icon: 'warning', showCancelButton: true }).then(r => {
+            if (r.isConfirmed) post(URLS.delLogo, { id }).done(res => { aviso(res); cargarLogos(); });
+        });
+    }
+
+    // ══════════ CANVA ══════════
+    function cargarCanva() {
+        $.get(URLS.canva, est => {
+            plantillas = est.plantillas || [];
+            $('#estadoCanva').html(est.conectado
+                ? '<span class="badge bg-success me-1"><i class="fas fa-check"></i></span>' + esc(TXT.conectadoCon) + ' <b>' + esc(est.cuenta || '') + '</b> · ' +
+                  esc(est.modo === 'congrega' ? TXT.modoCongrega : TXT.modoPropia) + (est.fecha ? ' · ' + esc(est.fecha) : '')
+                : '<span class="badge bg-secondary me-1"><i class="fas fa-xmark"></i></span>' + esc(TXT.noConectado));
+            $('#btnDesconectarCanva').toggle(!!est.conectado);
+
+            const cont = $('#listaPlantillas').empty();
+            if (!plantillas.length) cont.html('<div class="col-12 text-muted small">' + esc(TXT.sinPlantillas) + '</div>');
+            plantillas.forEach(p => {
+                const card = $('<div class="border rounded p-2 h-100">');
+                if (p.miniatura) card.append($('<img class="img-fluid rounded mb-1">').attr('src', p.miniatura).attr('alt', p.nombre));
+                card.append($('<div class="fw-semibold small">').text(p.nombre));
+                card.append($('<div class="small text-muted">').text(p.campos.map(c => c.nombre).join(', ')));
+                cont.append($('<div class="col-6 col-md-3">').append(card));
+            });
+            $('#fPlantilla').html('<option value="">' + esc(TXT.ninguno) + '</option>' +
+                plantillas.map(p => '<option value="' + p.id + '">' + esc(p.nombre) + '</option>').join(''));
+        });
+    }
+
+    function sincronizarPlantillas() {
+        Swal.fire({ title: '...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+        post(URLS.sincronizar, {}).done(res => { aviso(res); cargarCanva(); });
+    }
+
+    function desconectarCanva() {
+        Swal.fire({ title: TXT.confirmar, icon: 'warning', showCancelButton: true }).then(r => {
+            if (r.isConfirmed) post(URLS.desconectar, {}).done(res => { aviso(res); cargarCanva(); });
+        });
+    }
+
+    // ══════════ FLYERS ══════════
+    function posicionesPermitidas() {
+        const p = plantillas.find(x => x.id == $('#fPlantilla').val());
+        return p ? p.posiciones_logo : null;
+    }
+
+    function leerLogosGrid() {
+        const r = {};
+        $('.sel-logo').each(function () { const v = parseInt($(this).val()); if (v) r[$(this).data('pos')] = v; });
+        return r;
+    }
+
+    function pintarGridLogos(valores) {
+        const permitidas = posicionesPermitidas();
+        $('#avisoPosiciones').text(permitidas
+            ? TXT.posPlantilla + ' ' + (permitidas.map(p => POSICIONES[p] || p).join(', ') || '—')
+            : TXT.posLibre);
+        const grid = $('#gridLogos').empty();
+        Object.keys(POSICIONES).forEach(pos => {
+            const habilitada = !permitidas || permitidas.includes(pos);
+            const sel = $('<select class="form-select form-select-sm sel-logo">').attr('data-pos', pos).prop('disabled', !habilitada)
+                .html('<option value="">' + esc(TXT.ninguno) + '</option>' + logos.map(l => '<option value="' + l.id + '">' + esc(l.nombre) + '</option>').join(''));
+            if (habilitada && valores[pos]) sel.val(valores[pos]);
+            grid.append($('<div class="col-md-4">').append($('<label class="form-label small mb-0">').text(POSICIONES[pos])).append(sel));
+        });
+        pintarPreview();
+        pintarFondo(); // el aviso de "sin campo fondo" depende de la plantilla
+    }
+
+    function pintarPreview() {
+        const pv = $('#preview').attr('class', 'preview-flyer ' + $('#fFormato').val()).empty();
+        const logosSel = leerLogosGrid();
+        Object.keys(POSICIONES).forEach(pos => {
+            const slot = $('<div class="slot">').addClass(pos);
+            if (logosSel[pos]) slot.append($('<img>').attr('src', URLS.verLogo + '?id=' + logosSel[pos]));
+            else slot.addClass('vacio');
+            pv.append(slot);
+        });
+        const hora = $('#fHorario').val() || [$('#fHoraInicio').val(), $('#fHoraFin').val()].filter(Boolean).join(' - ');
+        const fecha = $('#fFecha').val() ? $('#fFecha').val().split('-').reverse().slice(0, 2).join('/') : '';
+        const centro = $('<div class="centro">');
+        [[$('#fTipo').val()], [$('#fCampana').val()], [$('#fTitulo').val() || 'Título', 'p-titulo'], [$('#fSubtitulo').val()],
+         [$('#fFrase').val() ? '“' + $('#fFrase').val() + '”' : ''], [$('#fPredicador').val()],
+         [[fecha, hora, $('#fLugar').val()].filter(Boolean).join(' · ')], [$('#fLlamada').val()], [$('#fIglesia').val()]]
+            .forEach(([t, cls]) => { if (t) centro.append($('<div>').addClass(cls || '').text(t)); });
+        pv.append(centro);
+    }
+
+    function abrirModalFlyer(id) {
+        $('#modalFlyer input').not('[type=file],[type=checkbox]').val('');
+        $('#modalFlyer select').val('');
+        $('#fFormato').val('post_vertical');
+        $('#fileFondo').val('');
+        $('#fFondoDescripcion').val('');
+        $('#fFondoAuto').prop('checked', IA_IMAGENES); // con IA disponible, por defecto el fondo se crea solo
+        fondoActual = null; fondoPendiente = null;
+        $('#txtBuscarFondo').val(''); $('#galeriaFondos').empty(); $('#btnMasFondos').hide();
+        pintarFondo();
+        $('#fRed').html('<option value="">' + esc(TXT.ninguno) + '</option>' +
+            redes.map(r => '<option value="' + r.id + '">' + esc((PLATAFORMAS[r.plataforma] || PLATAFORMAS.otra)[0] + ' · ' + r.nombre_cuenta) + '</option>').join(''));
+
+        if (!id) {
+            $('#tituloModalFlyer').text(TXT.nuevoFlyer);
+            $('#flyerId').val(0);
+            $('#fIglesia').val(NOMBRE_IGLESIA);
+            $('#fLlamada').val(TXT.llamadaDefecto);
+            // Se proponen los logos con posición por defecto
+            const porDefecto = {};
+            logos.filter(l => l.posicion_defecto).forEach(l => { if (!porDefecto[l.posicion_defecto]) porDefecto[l.posicion_defecto] = l.id; });
+            pintarGridLogos(porDefecto);
+            $('#bloqueFondo').hide();
+            $('#modalFlyer').modal('show');
+            aplicarPermisosEnDom('#modalFlyer');
+            buscarFondos(1);
+            return;
+        }
+
+        $.get(URLS.flyer, { id }, res => {
+            if (!res.resultado) { aviso(res); return; }
+            const f = res.flyer;
+            $('#tituloModalFlyer').text(TXT.editarFlyer);
+            $('#flyerId').val(f.id);
+            $('#fTitulo').val(f.titulo); $('#fSubtitulo').val(f.subtitulo); $('#fTipo').val(f.tipo_evento);
+            $('#fCampana').val(f.campana); $('#fIglesia').val(f.nombre_iglesia); $('#fPredicador').val(f.predicador);
+            $('#fFecha').val(f.fecha_evento); $('#fHoraInicio').val(f.hora_inicio); $('#fHoraFin').val(f.hora_fin);
+            $('#fHorario').val(f.horario_texto); $('#fLugar').val(f.lugar); $('#fFrase').val(f.frase); $('#fLlamada').val(f.llamada_accion);
+            $('#fZona').val(f.id_zona || ''); $('#fGrupo').val(f.id_grupo || ''); $('#fMinisterio').val(f.id_ministerio || '');
+            $('#fRed').val(f.id_red || ''); $('#fPlantilla').val(f.id_plantilla || ''); $('#fFormato').val(f.formato);
+            pintarGridLogos(f.logos || {});
+            $('#bloqueFondo').show();
+            $('#fFondoAuto').prop('checked', !!f.fondo_auto);
+            $('#fFondoDescripcion').val(f.fondo_descripcion || '');
+            fondoActual = leerFondo(f);
+            pintarFondo();
+            $('#modalFlyer').modal('show');
+            aplicarPermisosEnDom('#modalFlyer');
+            buscarFondos(1);
+        });
+    }
+
+    function guardarFlyer(generarDespues) {
+        const num = sel => parseInt($(sel).val()) || null;
+        const dto = {
+            Flyer: {
+                ID: parseInt($('#flyerId').val()) || 0,
+                Titulo: $('#fTitulo').val(), Subtitulo: $('#fSubtitulo').val(), Tipo_evento: $('#fTipo').val(),
+                Campana: $('#fCampana').val(), Nombre_iglesia: $('#fIglesia').val(), Predicador: $('#fPredicador').val(),
+                Fecha_evento: $('#fFecha').val() || null,
+                Hora_inicio: $('#fHoraInicio').val() ? $('#fHoraInicio').val() + ':00' : null,
+                Hora_fin: $('#fHoraFin').val() ? $('#fHoraFin').val() + ':00' : null,
+                Horario_texto: $('#fHorario').val(), Lugar: $('#fLugar').val(), Frase: $('#fFrase').val(), Llamada_accion: $('#fLlamada').val(),
+                ID_zona: num('#fZona'), ID_grupo: num('#fGrupo'), ID_ministerio: num('#fMinisterio'),
+                ID_red: num('#fRed'), ID_plantilla: num('#fPlantilla'), Formato: $('#fFormato').val(),
+                Fondo_auto: $('#fFondoAuto').is(':checked'), Fondo_descripcion: $('#fFondoDescripcion').val()
+            },
+            Logos: leerLogosGrid()
+        };
+        postJson(URLS.guardarFly, dto).done(res => {
+            if (!res.resultado) { aviso(res); return; }
+            $('#flyerId').val(res.id);
+            $('#bloqueFondo').show();
+
+            const continuar = () => {
+                tablaFlyers.ajax.reload(null, false);
+                if (generarDespues) { $('#modalFlyer').modal('hide'); generar(res.id); }
+                else {
+                    aviso(res);
+                    // Al cambiar la descripción el servidor descarta el fondo creado
+                    $.get(URLS.flyer, { id: res.id }, r => { if (r.resultado) { fondoActual = leerFondo(r.flyer); pintarFondo(); } });
+                }
+            };
+            // Foto de la galería elegida antes de que el flyer existiera
+            if (fondoPendiente) {
+                const foto = fondoPendiente;
+                post(URLS.elegirFondo, { idFlyer: res.id, idAsset: foto.id }).done(r => {
+                    if (r.resultado) fondoPendiente = null; else aviso(r);
+                    continuar();
+                });
+            } else continuar();
+        });
+    }
+
+    const IA_IMAGENES = @Json.Serialize(iaImagenes);
+    // Las miniaturas de Canva son URLs firmadas de sus dominios: solo se pintan esas
+    const RE_MINIATURA = /^https:\/\/([a-z0-9-]+\.)*canva\.com\//i;
+
+    // Galería de fondos: imágenes de la carpeta "Fondos" de la cuenta de Canva de la iglesia
+    function buscarFondos(pagina) {
+        paginaFondos = pagina;
+        const gal = $('#galeriaFondos').html('<div class="col-12 form-text">' + esc(TXT.buscandoFondos) + '</div>');
+        $('#btnMasFondos').hide();
+        $.get(URLS.buscarFondos, { q: $('#txtBuscarFondo').val(), pagina }, res => {
+            gal.empty();
+            if (!res.resultado) { gal.append($('<div class="col-12 form-text text-warning">').text(res.mensaje)); return; }
+            if (!res.fotos.length) { gal.append($('<div class="col-12 form-text">').text(TXT.sinFondos)); return; }
+            res.fotos.forEach(foto => {
+                const img = $('<img class="img-fluid rounded fondo-opcion" alt="">')
+                    .attr('src', RE_MINIATURA.test(foto.miniatura || '') ? foto.miniatura : '')
+                    .attr('title', foto.nombre).attr('data-id', foto.id)
+                    .on('click', () => elegirFondoGaleria(foto));
+                gal.append($('<div class="col-3">').append(img));
+            });
+            $('#btnMasFondos').toggle(!!res.hay_mas);
+            marcarFondoElegido();
+        });
+    }
+
+    function elegirFondoGaleria(foto) {
+        const visual = { origen: 'canva', credito: foto.nombre, id: foto.id, miniatura: foto.miniatura };
+        const idFlyer = parseInt($('#flyerId').val()) || 0;
+        if (!idFlyer) {
+            // Se aplica al guardar el flyer
+            fondoPendiente = foto; fondoActual = visual; pintarFondo(); marcarFondoElegido();
+            return;
+        }
+        post(URLS.elegirFondo, { idFlyer, idAsset: foto.id }).done(res => {
+            if (!res.resultado) { aviso(res); return; }
+            fondoActual = visual; pintarFondo(); marcarFondoElegido();
+            tablaFlyers.ajax.reload(null, false);
+        });
+    }
+
+    function marcarFondoElegido() {
+        $('#galeriaFondos .fondo-opcion').removeClass('elegido');
+        if (fondoActual?.id) $('#galeriaFondos .fondo-opcion').filter(function () { return $(this).attr('data-id') === fondoActual.id; }).addClass('elegido');
+        // La miniatura de un fondo ya guardado se recupera al cargar la galería
+        if (fondoActual?.id && !fondoActual.miniatura) {
+            const img = $('#galeriaFondos .fondo-opcion.elegido');
+            if (img.length) { fondoActual.miniatura = img.attr('src'); pintarFondo(); }
+        }
+    }
+
+    function leerFondo(f) {
+        return f.fondo_origen
+            ? { origen: f.fondo_origen, credito: f.fondo_credito, id: f.fondo_asset || null }
+            : null;
+    }
+
+    // Estado del fondo: subido, de la carpeta de Canva, creado con IA o el de la plantilla
+    function pintarFondo() {
+        const auto = IA_IMAGENES && $('#fFondoAuto').is(':checked');
+        $('#bloqueFondoAuto').toggle(auto);
+        // Aviso si la plantilla elegida no tiene dónde poner el fondo
+        const pl = plantillas.find(x => x.id == $('#fPlantilla').val());
+        $('#avisoFondoPlantilla').toggle(!!pl && !(pl.campos || []).some(c => (c.nombre || '').trim().toLowerCase() === 'fondo'));
+        // Vista previa con la imagen elegida (oscurecida, como quedará con texto blanco)
+        const mini = fondoActual?.miniatura;
+        $('#preview').css({
+            'background-image': mini && RE_MINIATURA.test(mini)
+                ? 'linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.35)), url("' + mini + '")' : '',
+            'background-size': 'cover', 'background-position': 'center'
+        });
+        const estado = $('#estadoFondo').empty(), btn = $('#btnQuitarFondo').hide();
+        const o = fondoActual?.origen;
+        if (o === 'subido') { estado.text(TXT.fondoSubido); btn.text(TXT.quitarFondo).show(); }
+        else if (o === 'canva_ia') { estado.text(TXT.fondoCanvaIA); btn.text(TXT.otroFondo).show(); }
+        else if (o === 'canva') {
+            estado.text(TXT.fondoGaleria + ' ' + (fondoActual.credito || ''));
+            btn.text(TXT.quitarFondo).show();
+        }
+        else estado.text(auto ? TXT.fondoPendiente : TXT.fondoPlantilla);
+    }
+
+    function quitarFondo() {
+        const idFlyer = parseInt($('#flyerId').val()) || 0;
+        if (!idFlyer) { fondoPendiente = null; fondoActual = null; pintarFondo(); marcarFondoElegido(); return; }
+        post(URLS.quitarFondo, { id: idFlyer }).done(res => {
+            aviso(res);
+            if (res.resultado) {
+                fondoPendiente = null; fondoActual = null; pintarFondo(); marcarFondoElegido();
+                tablaFlyers.ajax.reload(null, false);
+            }
+        });
+    }
+
+    function subirFondo() {
+        const f = $('#fileFondo')[0].files[0], fd = new FormData();
+        if (f) fd.append('fichero', f);
+        fd.append('idFlyer', $('#flyerId').val());
+        $.ajax({ url: URLS.fondo, type: 'POST', data: fd, processData: false, contentType: false }).done(res => {
+            aviso(res);
+            if (res.resultado) { fondoActual = { origen: 'subido' }; $('#fileFondo').val(''); pintarFondo(); }
+        });
+    }
+
+    function generar(id) {
+        Swal.fire({ title: TXT.generando, allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+        post(URLS.generar, { id }).done(res => {
+            tablaFlyers.ajax.reload(null, false);
+            if (!res.resultado) { aviso(res); return; }
+            Swal.fire({ icon: 'success', title: res.mensaje, showCancelButton: !!res.edit_url,
+                        confirmButtonText: 'OK', cancelButtonText: 'Editar en Canva' })
+                .then(r => { if (r.dismiss === Swal.DismissReason.cancel && res.edit_url) window.open(res.edit_url, '_blank', 'noopener'); });
+        }).fail(() => Swal.fire('Error', '', 'error'));
+    }
+
+    function verImagen(id) {
+        $('#imgFlyer').attr('src', URLS.imagen + '?id=' + id + '&_=' + Date.now());
+        $('#lnkDescargar').attr('href', URLS.imagen + '?id=' + id + '&descargar=true');
+        $('#modalImagen').modal('show');
+    }
+
+    function eliminarFlyer(id) {
+        Swal.fire({ title: TXT.confirmar, icon: 'warning', showCancelButton: true }).then(r => {
+            if (r.isConfirmed) post(URLS.delFlyer, { id }).done(res => { aviso(res); tablaFlyers.ajax.reload(null, false); });
+        });
+    }
+</script>
+}

@@ -84,6 +84,12 @@ builder.Services.AddScoped<CN_SeguimientoConfig>();
 builder.Services.AddScoped<CD_DetalleSeguimiento>();
 builder.Services.AddScoped<CN_DetalleSeguimiento>();
 
+// Módulo Redes: redes sociales, logos, flyers y Canva (credenciales en "Canva:*")
+builder.Services.AddScoped<CD_Redes>();
+builder.Services.AddScoped<CN_Redes>();
+builder.Services.AddMemoryCache(); // galería de fondos de Canva (se cachea unos minutos por iglesia)
+builder.Services.AddHttpClient<CASTIglesias.Services.CanvaApi>(c => c.Timeout = TimeSpan.FromSeconds(60));
+
 builder.Services.AddScoped<CD_Lideres>();
 builder.Services.AddScoped<CN_Lideres>();
 
@@ -99,12 +105,16 @@ builder.Services.AddScoped<CN_ZonaDiscipulado>();
 
 builder.Services.AddScoped<CD_Gasto>();
 builder.Services.AddScoped<CN_Gasto>();
+builder.Services.AddScoped<CD_CuentasBancarias>();
+builder.Services.AddScoped<CN_CuentasBancarias>();
 
 builder.Services.AddScoped<CD_Culto>();
 builder.Services.AddScoped<CD_BloqueCulto>();
 builder.Services.AddScoped<CN_Culto>();
 builder.Services.AddScoped<CD_RequerimientoCulto>();
 builder.Services.AddScoped<CN_RequerimientoCulto>();
+builder.Services.AddScoped<CD_RolServicio>();
+builder.Services.AddScoped<CN_RolServicio>();
 
 builder.Services.AddScoped<CD_Calendario>();
 builder.Services.AddScoped<CN_Calendario>();

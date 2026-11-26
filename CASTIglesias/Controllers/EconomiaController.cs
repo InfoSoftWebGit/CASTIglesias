@@ -24,6 +24,7 @@ namespace CASTIglesias.Controllers
         private readonly CN_Usuarios _cnUsuario;
         private readonly CN_Gasto _cnGasto;
         private readonly CN_Zonas _cnZonas;
+        private readonly CN_CuentasBancarias _cnCuentas;
 
         public EconomiaController(
             CN_Diezmo negocioDiezmo,
@@ -33,7 +34,8 @@ namespace CASTIglesias.Controllers
             CN_Usuarios negocioUsuarios,
             CN_Permisos negocioPermisos,
             CN_Gasto cnGasto,
-            CN_Zonas cnZonas
+            CN_Zonas cnZonas,
+            CN_CuentasBancarias cnCuentas
         ) : base(negocioSedes,negocioPermisos)
         {
             _negocioDiezmo = negocioDiezmo;
@@ -42,6 +44,7 @@ namespace CASTIglesias.Controllers
             _cnUsuario = negocioUsuarios;
             _cnGasto = cnGasto;
             _cnZonas = cnZonas;
+            _cnCuentas = cnCuentas;
         }
 
         // ------------------------------------------------------------------------------------------------
@@ -216,11 +219,12 @@ namespace CASTIglesias.Controllers
         // ------------------------------------------------------------------------------------------------
         #region Miembros
 
-        // Pese a vivir en Economía, hoy solo lo llama la pantalla de Asistencia para
-        // buscar a quien pasa lista. Si otra pantalla empieza a usarlo, hay que añadir
-        // su permiso aquí o dejará de funcionar sin decir por qué.
+        // Lo usan Asistencia (para buscar a quien pasa lista), Diezmos, Gastos y
+        // Cuentas bancarias (estas dos con el permiso de Gastos). Si otra pantalla
+        // empieza a usarlo, hay que añadir su permiso aquí o dejará de funcionar
+        // sin decir por qué.
         [HttpGet]
-        [RequierePermiso(nameof(Permisos.Asistencia))]
+        [RequierePermiso(nameof(Permisos.Asistencia), nameof(Permisos.Diezmos), nameof(Permisos.Gastos))]
         public JsonResult BuscarMiembros(string busqueda, string tipoBusqueda)
         {
             try
@@ -502,6 +506,7 @@ namespace CASTIglesias.Controllers
 
             int sedeID = ObtenerIdSedeUsuario();
             ViewBag.Zonas = _cnZonas.ListarZonas(sedeID);
+            ViewBag.CuentasBancarias = _cnCuentas.ListarDeIglesia(sedeID, soloActivas: true);
             return View();
         }
 
@@ -524,7 +529,7 @@ namespace CASTIglesias.Controllers
         [HttpPost]
         [ValidateAntiForgeryToken]
         [RequierePermiso(nameof(Permisos.GastosCrearEditar))]
-        public JsonResult GuardarGasto(Gasto obj)
+        public JsonResult GuardarGasto(Gasto obj, string? iban_miembro)
         {
             try
             {
@@ -535,9 +540,9 @@ namespace CASTIglesias.Controllers
                 string mensaje;
                 int resultado;
                 if (obj.id_gasto == 0)
-                    resultado = _cnGasto.IngresarGasto(obj, sedeID, out mensaje);
+                    resultado = _cnGasto.IngresarGasto(obj, iban_miembro, sedeID, out mensaje);
                 else
-                    resultado = _cnGasto.EditarGasto(obj, sedeID, out mensaje) ? obj.id_gasto : 0;
+                    resultado = _cnGasto.EditarGasto(obj, iban_miembro, sedeID, out mensaje) ? obj.id_gasto : 0;
 
                 return Json(new { resultado, mensaje });
             }
@@ -594,7 +599,7 @@ namespace CASTIglesias.Controllers
         [HttpPost]
         [ValidateAntiForgeryToken]
         [RequierePermiso(nameof(Permisos.GastosCrearEditar))]
-        public JsonResult GuardarDetallePago(DetallePago obj)
+        public JsonResult GuardarDetallePago(DetallePago obj, string? iban_miembro)
         {
             try
             {
@@ -605,9 +610,9 @@ namespace CASTIglesias.Controllers
                 string mensaje;
                 int resultado;
                 if (obj.id_detalle == 0)
-                    resultado = _cnGasto.IngresarDetallePago(obj, sedeID, out mensaje);
+                    resultado = _cnGasto.IngresarDetallePago(obj, iban_miembro, sedeID, out mensaje);
                 else
-                    resultado = _cnGasto.EditarDetallePago(obj, sedeID, out mensaje) ? obj.id_detalle : 0;
+                    resultado = _cnGasto.EditarDetallePago(obj, iban_miembro, sedeID, out mensaje) ? obj.id_detalle : 0;
 
                 return Json(new { resultado, mensaje });
             }
@@ -630,6 +635,137 @@ namespace CASTIglesias.Controllers
             {
                 int sedeID = ObtenerIdSedeUsuario();
                 bool resultado = _cnGasto.EliminarDetallePago(id, sedeID, out string mensaje);
+                return Json(new { resultado, mensaje });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { resultado = false, mensaje = ErrorHelper.Mensaje(ex) });
+            }
+        }
+
+        #endregion
+
+        // ------------------------------------------------------------------------------------------------
+        #region Cuentas bancarias
+        // Cuentas de la iglesia y cuentas propias de miembros (IBAN para reembolsar
+        // gastos). Usan los permisos de Gastos: quien lleva los gastos es quien
+        // necesita saber de qué cuenta sale el dinero o a qué IBAN devolverlo.
+
+        [RequierePermiso(nameof(Permisos.Gastos))]
+        public IActionResult CuentasBancarias()
+        {
+            int sedeID = ObtenerIdSedeUsuario();
+            ViewBag.EsSedeGlobal = sedeID == 1000;
+            ViewBag.NombreSedeActual = sedeID == 1000 ? string.Empty : ObtenerNombreSede(sedeID);
+            return View();
+        }
+
+        [HttpGet]
+        [RequierePermiso(nameof(Permisos.Gastos))]
+        public JsonResult ListarCuentasBancarias()
+        {
+            try
+            {
+                int sedeID = ObtenerIdSedeUsuario();
+                // Nombres explícitos: con el camelCase por defecto, "IBAN_formateado"
+                // saldría como "ibaN_formateado".
+                var data = _cnCuentas.ListarDeIglesia(sedeID).Select(c => new
+                {
+                    id = c.ID,
+                    alias = c.Alias,
+                    titular = c.Titular,
+                    banco = c.Banco,
+                    iban = c.IBAN,
+                    iban_formateado = c.IBAN_formateado,
+                    bic = c.BIC,
+                    observaciones = c.Observaciones,
+                    activa = c.Activa,
+                    id_sede = c.ID_sede,
+                    nombre_sede = c.ID_sede.HasValue ? ObtenerNombreSede(c.ID_sede.Value) : null
+                });
+                return Json(new { data });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { data = new object[0], error = ErrorHelper.Mensaje(ex) });
+            }
+        }
+
+        [HttpGet]
+        [RequierePermiso(nameof(Permisos.Gastos))]
+        public JsonResult ListarCuentasMiembros()
+        {
+            try
+            {
+                int sedeID = ObtenerIdSedeUsuario();
+                var data = _cnCuentas.ListarDeMiembros(sedeID).Select(c => new
+                {
+                    id = c.ID,
+                    id_miembro = c.ID_miembro,
+                    nombre_miembro = c.nombre_miembro,
+                    iban = c.IBAN,
+                    iban_formateado = c.IBAN_formateado
+                });
+                return Json(new { data });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { data = new object[0], error = ErrorHelper.Mensaje(ex) });
+            }
+        }
+
+        /// <summary>IBAN guardado de un miembro, para rellenar el gasto con "Cuenta Propia".</summary>
+        [HttpGet]
+        [RequierePermiso(nameof(Permisos.Gastos))]
+        public JsonResult ObtenerIbanMiembro(int idMiembro)
+        {
+            var cuenta = _cnCuentas.ObtenerDeMiembro(idMiembro);
+            // Si no se pudo descifrar, vacío: "···· 1234" no es un IBAN que se pueda volver a guardar
+            return Json(new { iban = string.IsNullOrEmpty(cuenta?.IBAN) ? string.Empty : cuenta.IBAN_formateado });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [RequierePermiso(nameof(Permisos.GastosCrearEditar))]
+        public JsonResult GuardarCuentaBancaria(CuentaBancaria obj, string? iban, bool solo_esta_sede)
+        {
+            try
+            {
+                int sedeID = ObtenerIdSedeUsuario();
+                int resultado = _cnCuentas.Guardar(obj, iban, solo_esta_sede, sedeID, out string mensaje);
+                return Json(new { resultado, mensaje });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { resultado = 0, mensaje = "Error interno: " + ErrorHelper.Mensaje(ex) });
+            }
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [RequierePermiso(nameof(Permisos.GastosCrearEditar))]
+        public JsonResult GuardarIbanMiembro(int id_miembro, string? iban)
+        {
+            try
+            {
+                int resultado = _cnCuentas.GuardarDeMiembro(id_miembro, iban, out string mensaje);
+                return Json(new { resultado, mensaje });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { resultado = 0, mensaje = "Error interno: " + ErrorHelper.Mensaje(ex) });
+            }
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [RequierePermiso(nameof(Permisos.GastosEliminar))]
+        public JsonResult EliminarCuentaBancaria(int id)
+        {
+            try
+            {
+                int sedeID = ObtenerIdSedeUsuario();
+                bool resultado = _cnCuentas.Eliminar(id, sedeID, out string mensaje);
                 return Json(new { resultado, mensaje });
             }
             catch (Exception ex)

@@ -135,6 +135,11 @@ namespace CapaEntidad
         public bool SalasCrearEditar { get; set; }
         public bool SalasEliminar { get; set; }
 
+        // Módulo Redes: redes sociales, accesos, logos y flyers (Migrator 0004).
+        public bool Redes { get; set; }
+        public bool RedesCrearEditar { get; set; }
+        public bool RedesEliminar { get; set; }
+
         // ── Área financiera ──────────────────────────────────────────────────
         // No siguen el patrón Ver/CrearEditar/Eliminar de los módulos de arriba, y es
         // a propósito: aquí lo que hay que separar no son esas tres cosas, sino quién

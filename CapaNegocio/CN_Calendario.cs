@@ -7,8 +7,24 @@ namespace CapaNegocio
     public class CN_Calendario
     {
         private readonly CD_Calendario _cd;
+        private readonly CD_RolServicio _cdRoles;
 
-        public CN_Calendario(CD_Calendario cd) => _cd = cd;
+        public CN_Calendario(CD_Calendario cd, CD_RolServicio cdRoles)
+        {
+            _cd = cd;
+            _cdRoles = cdRoles;
+        }
+
+        /// <summary>Días hacia atrás que se miran para repartir el servicio con justicia.</summary>
+        private const int DiasHistorial = 56;
+
+        /// <summary>
+        /// Quien sirvió en los últimos días pasa detrás en la cola: así no le toca
+        /// dos fines de semana seguidos si hay otra persona disponible.
+        /// </summary>
+        private const int DiasDescanso = 7;
+
+        private const string ZonaResponsable = "Zona Responsable";
 
         // ────────────────────────────────────────────────────────────
         // CONSTANTES de tipo de calendario
@@ -46,48 +62,68 @@ namespace CapaNegocio
                 return resultado;
             }
 
-            // Agrupar requerimientos por rol (máxima cantidad entre bloques)
-            var todosRoles = requerimientos
-                .Where(r => !string.IsNullOrWhiteSpace(r.rol_nombre))
-                .GroupBy(r => r.rol_nombre!, StringComparer.OrdinalIgnoreCase)
-                .Select(g => (Rol: g.Key, Cantidad: g.Max(r => r.cantidad)))
+            // Roles escritos a mano antes del catálogo que no se pudieron vincular:
+            // no se sabe a quién buscar, así que no salen hasta que se elija el rol.
+            var sinVincular = requerimientos
+                .Where(r => r.id_rol == null && !string.IsNullOrWhiteSpace(r.rol_nombre))
+                .Select(r => r.rol_nombre!.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (sinVincular.Any())
+                resultado.Avisos.Add("Roles del culto sin vincular (no salen en el calendario hasta que elijas el rol en Ajustes → Servicios): "
+                                     + string.Join(", ", sinVincular) + ".");
+
+            var roles = _cdRoles.Obtener(requerimientos.Where(r => r.id_rol.HasValue).Select(r => r.id_rol!.Value))
+                                .ToDictionary(r => r.ID);
+
+            // Un rol por columna, con la cantidad más alta que pida cualquier bloque.
+            // El tipo de calendario lo dice el propio rol (Ajustes → Roles).
+            var pedidos = requerimientos
+                .Where(r => r.id_rol.HasValue && roles.TryGetValue(r.id_rol.Value, out var rol)
+                            && rol.Activo && rol.Tipo_calendario == req.TipoCalendario)
+                .GroupBy(r => r.id_rol!.Value)
+                .Select(g => (Rol: roles[g.Key], Cantidad: g.Max(r => r.cantidad)))
+                .OrderBy(p => p.Rol.Orden)
+                .ThenBy(p => p.Rol.Nombre)
                 .ToList();
 
-            // Filtrar roles según el tipo de calendario
-            var rolesAgregados = FiltrarRolesPorTipo(todosRoles, req.TipoCalendario);
+            if (!pedidos.Any())
+            {
+                error = $"El culto no pide ningún rol del calendario de {TipoTexto(req.TipoCalendario)}. "
+                      + "Revisa los roles del culto en Ajustes → Servicios y el calendario de cada rol en Ajustes → Roles.";
+                if (sinVincular.Any())
+                    error += " Hay roles sin vincular: " + string.Join(", ", sinVincular) + ".";
+                return resultado;
+            }
 
-            var rolesNombres = rolesAgregados.Select(r => r.Rol).ToList();
-            var miembrosPorRol = _cd.ObtenerMiembrosPorRol(sedeId, rolesNombres);
+            // Nombre de cada columna. Dos roles con el mismo nombre (Sonidista de
+            // Alabanza y de Audiovisuales) se distinguen por su ámbito.
+            var ambitos = _cdRoles.NombresDeAmbitos(pedidos.Select(p => p.Rol));
+            var repetidos = pedidos.GroupBy(p => p.Rol.Nombre, StringComparer.OrdinalIgnoreCase)
+                                   .Where(g => g.Count() > 1).Select(g => g.Key)
+                                   .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            string Etiqueta(RolServicio r) =>
+                repetidos.Contains(r.Nombre) && ambitos.TryGetValue((r.Tipo_ambito, r.ID_ambito), out var a)
+                    ? $"{r.Nombre} ({a})"
+                    : r.Nombre;
+
+            var columnas = pedidos.Select(p => (p.Rol, p.Cantidad, Nombre: Etiqueta(p.Rol))).ToList();
+            var candidatos = _cd.ObtenerCandidatosPorRoles(pedidos.Select(p => p.Rol.ID));
+
+            foreach (var c in columnas)
+            {
+                int hay = candidatos.TryGetValue(c.Rol.ID, out var l) ? l.Count : 0;
+                if (hay == 0)
+                    resultado.Avisos.Add($"Nadie tiene el rol \"{c.Nombre}\": su columna sale vacía.");
+                else if (hay < c.Cantidad)
+                    resultado.Avisos.Add($"El culto pide {c.Cantidad} de \"{c.Nombre}\" y solo {hay} personas tienen ese rol.");
+            }
 
             bool esAlabanza = req.TipoCalendario == TIPO_ALABANZA;
             bool esViernes  = culto.dia_semana == 5;
 
-            // ── Lógica especial para Alabanza ────────────────────────
-            if (esAlabanza)
-            {
-                // La fila "Ministra" solo puede ser servida por miembros con es_ministra='Si'
-                var ministraKey = rolesNombres.FirstOrDefault(r =>
-                    r.Contains("ministra", StringComparison.OrdinalIgnoreCase));
-
-                if (ministraKey != null)
-                {
-                    var ministras = _cd.ObtenerMinistrasMiembros(sedeId);
-                    if (ministras.Any())
-                        miembrosPorRol[ministraKey] = ministras;
-                }
-
-                // Viernes: añadir fila "Zona Responsable" (rota cada 2 semanas)
-                if (esViernes)
-                {
-                    var zonas = _cd.ObtenerNombresZonas(sedeId);
-                    if (zonas.Any())
-                    {
-                        rolesAgregados.Add(("Zona Responsable", 1));
-                        rolesNombres.Add("Zona Responsable");
-                        miembrosPorRol["Zona Responsable"] = zonas;
-                    }
-                }
-            }
+            // Viernes de Alabanza: fila "Zona Responsable" (rota cada 2 semanas)
+            var zonas = esAlabanza && esViernes ? _cd.ObtenerNombresZonas(sedeId) : new List<string>();
 
             var fechas = CalcularFechas(culto.dia_semana, req.FechaInicio, req.Periodicidad);
             if (!fechas.Any())
@@ -101,58 +137,74 @@ namespace CapaNegocio
             resultado.Periodicidad  = req.Periodicidad;
             resultado.FechaInicio   = fechas.First();
             resultado.FechaFin      = fechas.Last();
-            resultado.Roles         = rolesNombres;
+            resultado.Roles         = columnas.Select(c => c.Nombre).ToList();
+            foreach (var c in columnas) resultado.IdsRol[c.Nombre] = c.Rol.ID;
+            if (zonas.Any()) resultado.Roles.Add(ZonaResponsable);
 
-            // Índice de rotación por rol
-            var indiceRot = rolesNombres.ToDictionary(r => r, _ => 0, StringComparer.OrdinalIgnoreCase);
+            // Quién ha servido: en otros calendarios guardados (este culto en fechas
+            // anteriores, otros cultos, otros tipos) y en lo que se va generando.
+            var servido = new Dictionary<int, List<DateTime>>();
+            void Apuntar(int idMiembro, DateTime dia)
+            {
+                if (!servido.TryGetValue(idMiembro, out var dias)) servido[idMiembro] = dias = new List<DateTime>();
+                dias.Add(dia.Date);
+            }
+            foreach (var (dia, idMiembro) in _cd.ObtenerServidos(sedeId, fechas.First().AddDays(-DiasHistorial), fechas.Last(),
+                                                                 req.IdCulto, req.TipoCalendario, fechas.First(), fechas.Last()))
+                Apuntar(idMiembro, dia);
+
+            // Se reparten primero los roles con menos gente: si Ana es la única
+            // ministra, que no se la lleve antes la columna de voces.
+            var ordenReparto = columnas
+                .OrderBy(c => candidatos.TryGetValue(c.Rol.ID, out var l) ? l.Count : 0)
+                .ThenBy(c => c.Rol.Orden)
+                .ToList();
+
             int zonaServiceIdx = 0;
             var cultura = new CultureInfo("es-ES");
 
             for (int serviceIdx = 0; serviceIdx < fechas.Count; serviceIdx++)
             {
-                var fecha = fechas[serviceIdx];
+                var fecha = fechas[serviceIdx].Date;
                 var entrada = new EntradaCalendario
                 {
                     Fecha    = fecha,
                     DiaSemana = cultura.DateTimeFormat.GetDayName(fecha.DayOfWeek)
                 };
 
-                foreach (var (Rol, Cantidad) in rolesAgregados)
+                // Nadie sirve dos veces el mismo día, ni en dos roles ni en dos calendarios.
+                var ocupados = servido.Where(kv => kv.Value.Contains(fecha)).Select(kv => kv.Key).ToHashSet();
+
+                foreach (var c in ordenReparto)
                 {
-                    // ── Zona Responsable en Viernes (cada 2 semanas) ──────────
-                    if (Rol == "Zona Responsable" && esAlabanza && esViernes)
-                    {
-                        if (serviceIdx % 2 == 0)
-                        {
-                            var zonas = miembrosPorRol["Zona Responsable"];
-                            entrada.Asignaciones["Zona Responsable"] =
-                                new List<string> { zonas[zonaServiceIdx % zonas.Count] };
-                            zonaServiceIdx++;
-                        }
-                        else
-                        {
-                            entrada.Asignaciones["Zona Responsable"] = new List<string> { "—" };
-                        }
-                        continue;
-                    }
+                    var lista = candidatos.TryGetValue(c.Rol.ID, out var l) ? l : new();
 
-                    // ── Rotación normal ──────────────────────────────────────
-                    if (!miembrosPorRol.TryGetValue(Rol, out var miembros) || !miembros.Any())
-                    {
-                        // Rol sin miembros configurados: celda vacía (no "Sin asignar")
-                        entrada.Asignaciones[Rol] = new List<string>();
-                        continue;
-                    }
-
-                    int n   = miembros.Count;
-                    int idx = indiceRot[Rol];
-                    // Solo asignamos personas disponibles; no rellenamos con "Sin asignar"
-                    var asignados = Enumerable.Range(0, Math.Min(Cantidad, n))
-                        .Select(i => miembros[(idx + i) % n])
+                    var elegidos = lista
+                        .Select((p, indice) => (p, indice))
+                        .Where(x => !ocupados.Contains(x.p.Id))
+                        .OrderBy(x => SirvioHace(servido, x.p.Id, fecha, DiasDescanso) ? 1 : 0)
+                        .ThenBy(x => VecesServidas(servido, x.p.Id, fecha))
+                        .ThenBy(x => UltimoServicio(servido, x.p.Id, fecha))
+                        .ThenBy(x => x.indice)
+                        .Take(c.Cantidad)
+                        .Select(x => x.p)
                         .ToList();
 
-                    indiceRot[Rol] = (idx + Math.Min(Cantidad, n)) % n;
-                    entrada.Asignaciones[Rol] = asignados;
+                    foreach (var p in elegidos)
+                    {
+                        ocupados.Add(p.Id);
+                        Apuntar(p.Id, fecha);
+                    }
+
+                    entrada.Asignaciones[c.Nombre] = elegidos.Select(p => p.Nombre).ToList();
+                    entrada.IdsMiembro[c.Nombre]   = elegidos.Select(p => p.Id).ToList();
+                }
+
+                if (zonas.Any())
+                {
+                    entrada.Asignaciones[ZonaResponsable] = serviceIdx % 2 == 0
+                        ? new List<string> { zonas[zonaServiceIdx++ % zonas.Count] }
+                        : new List<string> { "—" };
                 }
 
                 resultado.Entradas.Add(entrada);
@@ -161,9 +213,22 @@ namespace CapaNegocio
             return resultado;
         }
 
-        // ────────────────────────────────────────────────────────────
-        // Filtrado de roles según tipo de calendario
-        // ────────────────────────────────────────────────────────────
+        private static bool SirvioHace(Dictionary<int, List<DateTime>> servido, int idMiembro, DateTime fecha, int dias) =>
+            servido.TryGetValue(idMiembro, out var l) && l.Any(d => d < fecha && d >= fecha.AddDays(-dias));
+
+        private static int VecesServidas(Dictionary<int, List<DateTime>> servido, int idMiembro, DateTime fecha) =>
+            servido.TryGetValue(idMiembro, out var l) ? l.Count(d => d < fecha && d >= fecha.AddDays(-DiasHistorial)) : 0;
+
+        private static DateTime UltimoServicio(Dictionary<int, List<DateTime>> servido, int idMiembro, DateTime fecha) =>
+            servido.TryGetValue(idMiembro, out var l) && l.Any(d => d < fecha) ? l.Where(d => d < fecha).Max() : DateTime.MinValue;
+
+        public static string TipoTexto(int tipo) => tipo switch
+        {
+            TIPO_ALABANZA      => "Alabanza",
+            TIPO_AUDIOVISUALES => "Audiovisuales",
+            _                  => "Seguridad y Bienvenida"
+        };
+
         #region Calendarios guardados
 
         /// <summary>
@@ -216,21 +281,24 @@ namespace CapaNegocio
                 foreach (var rol in cal.Roles)
                 {
                     var personas = entrada.Asignaciones.TryGetValue(rol, out var lista) ? lista : new List<string>();
+                    var ids = entrada.IdsMiembro.TryGetValue(rol, out var l) ? l : new List<int>();
+                    int? idRol = cal.IdsRol.TryGetValue(rol, out var r) ? r : null;
 
                     // Un rol sin nadie se guarda igual, con el nombre vacío: así el hueco
                     // existe, se ve en la tabla y se puede cubrir después.
                     if (!personas.Any())
                         personas = new List<string> { string.Empty };
 
-                    short orden = 1;
-                    foreach (var nombre in personas)
+                    for (int i = 0; i < personas.Count; i++)
                     {
                         asignaciones.Add(new CalendarioServicioAsignacion
                         {
                             fecha          = entrada.Fecha,
                             rol_nombre     = rol,
-                            orden          = orden++,
-                            nombre_miembro = nombre
+                            ID_rol         = idRol,
+                            orden          = (short)(i + 1),
+                            ID_miembro     = i < ids.Count && ids[i] > 0 ? ids[i] : null,
+                            nombre_miembro = personas[i]
                         });
                     }
                 }
@@ -278,6 +346,8 @@ namespace CapaNegocio
                 // El orden de los roles es el de guardado, que es el de los requerimientos
                 Roles          = asignaciones.Select(a => a.rol_nombre).Distinct().ToList()
             };
+            foreach (var a in asignaciones.Where(a => a.ID_rol.HasValue))
+                dto.IdsRol[a.rol_nombre] = a.ID_rol!.Value;
 
             foreach (var grupo in asignaciones.GroupBy(a => a.fecha).OrderBy(g => g.Key))
             {
@@ -310,8 +380,15 @@ namespace CapaNegocio
                 error = "Esa asignación ya no existe.";
                 return new List<(int, string)>();
             }
-            return _cd.ObtenerCandidatosPorRol(sedeId, asignacion.rol_nombre);
+            return Candidatos(asignacion, sedeId);
         }
+
+        // Los huecos guardados antes del catálogo de roles no tienen ID_rol: se
+        // busca el rol por su nombre.
+        private List<(int Id, string Nombre)> Candidatos(CalendarioServicioAsignacion asignacion, int sedeId) =>
+            asignacion.ID_rol.HasValue
+                ? _cd.ObtenerCandidatosPorRol(asignacion.ID_rol.Value)
+                : _cd.ObtenerCandidatosPorNombreRol(sedeId, asignacion.rol_nombre);
 
         /// <summary>
         /// Sustituye a quien sirve en una asignación. idMiembro 0 deja el hueco libre.
@@ -339,8 +416,7 @@ namespace CapaNegocio
 
             // El nombre sale de la lista de candidatos del rol: así no se puede colocar
             // a alguien que no sirve en ese ministerio ni escribir un nombre cualquiera.
-            var candidato = _cd.ObtenerCandidatosPorRol(sedeId, asignacion.rol_nombre)
-                               .FirstOrDefault(c => c.Id == idMiembro);
+            var candidato = Candidatos(asignacion, sedeId).FirstOrDefault(c => c.Id == idMiembro);
             if (candidato.Id == 0)
             {
                 mensaje = "Esa persona no sirve en ese rol.";
@@ -368,41 +444,6 @@ namespace CapaNegocio
         }
 
         #endregion Calendarios guardados
-
-        private static List<(string Rol, int Cantidad)> FiltrarRolesPorTipo(
-            List<(string Rol, int Cantidad)> todos, int tipo)
-        {
-            // Palabras clave por tipo
-            string[] kwSeguridad = {
-                "seguridad", "bienvenida", "acomodador", "ujier", "ugier",
-                "portero", "recepción", "recepcion", "entrada"
-            };
-            // "sonid" cubre tanto "Sonido" como "Sonidista"
-            string[] kwAV = {
-                "proyección", "proyeccion", "sonid", "emisión", "emision",
-                "cámara", "camara", "transmisión", "transmision", "multimedia", "dirige"
-            };
-            // Alabanza excluye roles de AV y seguridad
-            string[] exclAlabanza = {
-                "sonid", "proyección", "proyeccion", "emisión", "emision",
-                "cámara", "camara", "transmisión", "transmision",
-                "seguridad", "bienvenida", "acomodador", "ujier", "ugier", "portero"
-            };
-
-            bool Contiene(string rol, string[] kw) =>
-                kw.Any(p => rol.Contains(p, StringComparison.OrdinalIgnoreCase));
-
-            List<(string, int)> filtrados = tipo switch
-            {
-                TIPO_SEGURIDAD     => todos.Where(r => Contiene(r.Rol, kwSeguridad)).ToList(),
-                TIPO_AUDIOVISUALES => todos.Where(r => Contiene(r.Rol, kwAV)).ToList(),
-                TIPO_ALABANZA      => todos.Where(r => !Contiene(r.Rol, exclAlabanza)).ToList(),
-                _                  => todos
-            };
-
-            // Si el filtro deja la lista vacía, usamos todos los roles como fallback
-            return filtrados.Any() ? filtrados : todos;
-        }
 
         // ────────────────────────────────────────────────────────────
         private static List<DateTime> CalcularFechas(int diaSemana, DateTime fechaInicio, string periodicidad)

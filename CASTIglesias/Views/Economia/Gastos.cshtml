@@ -3,10 +3,12 @@
     ViewData["Title"] = L["Gastos"].Value;
     Layout = "~/Views/Shared/_Layout.cshtml";
     var zonas = ViewBag.Zonas as List<Zona> ?? new List<Zona>();
+    var cuentasIglesia = ViewBag.CuentasBancarias as List<CuentaBancariaDTO> ?? new List<CuentaBancariaDTO>();
 }
 <link rel="stylesheet" href="https://cdn.datatables.net/2.0.3/css/dataTables.bootstrap5.min.css" />
 <style>
-    .ui-autocomplete { z-index: 9999 !important; }
+    .ui-autocomplete { z-index: 9999 !important; max-height: min(280px, 45vh); overflow-y: auto; overflow-x: hidden; }
+    .iban { font-family: var(--bs-font-monospace); white-space: nowrap; }
     .btn-xs { padding: .3rem .6rem; font-size: .82rem; line-height: 1.4; }
     #tablaGastos tbody tr { cursor: pointer; }
     #tablaGastos tbody tr.fila-seleccionada > td { background-color: #dbeafe !important; }
@@ -135,12 +137,33 @@
                             <option value="Cuenta Propia">@L["Cuenta Propia"]</option>
                         </select>
                     </div>
+                    <div class="col-md-6" id="divCuentaIglesia">
+                        <label class="form-label">@L["Cuenta de la iglesia"]</label>
+                        <select id="cboCuentaBancaria" class="form-select">
+                            <option value="">@L["— Sin indicar —"]</option>
+                            @foreach (var c in cuentasIglesia)
+                            {
+                                <option value="@c.ID">@c.Descripcion</option>
+                            }
+                        </select>
+                        @if (cuentasIglesia.Count == 0)
+                        {
+                            <div class="form-text">
+                                <a asp-controller="Economia" asp-action="CuentasBancarias">@L["Añade las cuentas de la iglesia en Cuentas bancarias"]</a>
+                            </div>
+                        }
+                    </div>
                     <div class="col-md-6" id="divDevuelto" style="display:none">
                         <label class="form-label">@L["¿Devuelto al miembro?"]</label>
                         <select id="cboDevuelto" class="form-select">
                             <option value="No">@L["No"]</option>
                             <option value="Si">@L["Sí"]</option>
                         </select>
+                    </div>
+                    <div class="col-12" id="divIbanMiembro" style="display:none">
+                        <label class="form-label">@L["IBAN del miembro (para devolverle el dinero)"]</label>
+                        <input type="text" id="txtIbanMiembro" class="form-control iban inp-iban"maxlength="42" placeholder="ES00 0000 0000 0000 0000 0000" autocomplete="off" />
+                        <div class="form-text">@L["Se guarda en su cuenta propia y se rellena solo en sus próximos gastos."]</div>
                     </div>
                 </div>
                 <div class="mt-3">
@@ -191,6 +214,14 @@
         const urlGuardarDetalle  = '@Url.Action("GuardarDetallePago", "Economia")';
         const urlEliminarDetalle = '@Url.Action("EliminarDetallePago","Economia")';
         const urlBuscar          = '@Url.Action("BuscarMiembros",     "Economia")';
+        const urlIbanMiembro     = '@Url.Action("ObtenerIbanMiembro", "Economia")';
+
+        // Cuentas de la iglesia activas, para el desplegable de la rejilla de detalle
+        const cuentasIglesia = @Json.Serialize(cuentasIglesia.Select(c => new { id = c.ID, descripcion = c.Descripcion }));
+        const TXT_SIN_CUENTA = @Json.Serialize(L["— Sin indicar —"].Value);
+        const TXT_IBAN_MIEMBRO = @Json.Serialize(L["IBAN del miembro"].Value);
+        const TXT_COPIAR_IBAN = @Json.Serialize(L["Copiar IBAN"].Value);
+        const TXT_IBAN_COPIADO = @Json.Serialize(L["IBAN copiado"].Value);
 
         const headerStyle = { 'background-color': '#1E3A8A', 'color': 'white', 'text-align': 'center' };
 
@@ -223,9 +254,8 @@
                     { data: "nombre_zona", defaultContent: '<span class="text-muted">—</span>' },
                     {
                         data: "tipo_cuenta",
-                        render: d => d === 'Cuenta Propia'
-                            ? '<span class="badge bg-warning text-dark">Cuenta Propia</span>'
-                            : '<span class="badge bg-primary">Cuenta Congregacional</span>'
+                        render: (d, t, row) => badgeTipoCuenta(d)
+                            + (row.cuenta_descripcion ? `<div class="small text-muted iban mt-1">${escHtml(row.cuenta_descripcion)}</div>` : '')
                     },
                     {
                         defaultContent: `<div class="d-flex justify-content-center gap-2">
@@ -275,7 +305,23 @@
                 });
             });
 
-            autocomplete("#txtBuscarMiembro", "#hdnIdMiembro");
+            // Al elegir el miembro, si pagó de su bolsillo se trae su IBAN guardado
+            autocomplete("#txtBuscarMiembro", "#hdnIdMiembro", () => {
+                if ($("#cboTipoCuenta").val() === 'Cuenta Propia') cargarIbanMiembro($("#hdnIdMiembro").val(), $("#txtIbanMiembro"));
+            });
+
+            // IBAN agrupado de cuatro en cuatro (solo si se escribe al final, para no mover el cursor)
+            $(document).on("input", ".inp-iban", function () {
+                if (this.selectionStart === this.value.length) this.value = formatearIban(this.value);
+            }).on("blur", ".inp-iban", function () {
+                this.value = formatearIban(this.value);
+            });
+
+            $(document).on("click", ".btn-copiar", function (e) {
+                e.stopPropagation();
+                navigator.clipboard.writeText(String($(this).data("iban")).replace(/\s/g, ''))
+                    .then(() => Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: TXT_IBAN_COPIADO, showConfirmButton: false, timer: 2000 }));
+            });
 
             // ── Delegación de eventos del grid de detalle ───────────────
             $("#gridDetalleTbody").on("click", ".btn-editar-fila", function () {
@@ -334,7 +380,47 @@
             $('#gridVacio').toggleClass('d-none', hayFilas);
         }
 
-        function autocomplete(inputSel, hiddenSel) {
+        function badgeTipoCuenta(tipo) {
+            return tipo === 'Cuenta Propia'
+                ? '<span class="badge bg-warning text-dark">Cuenta Propia</span>'
+                : '<span class="badge bg-primary">Cuenta Congregacional</span>';
+        }
+
+        function formatearIban(valor) {
+            return (valor || '').replace(/[^0-9a-z]/gi, '').toUpperCase().replace(/(.{4})(?=.)/g, '$1 ');
+        }
+
+        // "···· 1234" (IBAN que no se pudo descifrar) no se puede volver a guardar:
+        // el campo se deja vacío y el servidor mantiene la cuenta que ya tenía.
+        function ibanEditable(iban) {
+            return iban && !iban.startsWith('·') ? iban : '';
+        }
+
+        function botonCopiar(iban) {
+            const limpio = ibanEditable(iban);
+            return limpio
+                ? `<button type="button" class="btn btn-outline-secondary btn-sm py-0 ms-1 btn-copiar" data-iban="${escHtml(limpio)}" title="${escHtml(TXT_COPIAR_IBAN)}"><i class="far fa-copy"></i></button>`
+                : '';
+        }
+
+        // Rellena el campo con el IBAN guardado del miembro (vacío si no tiene)
+        function cargarIbanMiembro(idMiembro, input) {
+            idMiembro = parseInt(idMiembro) || 0;
+            if (idMiembro === 0) return;
+            $.get(urlIbanMiembro, { idMiembro }, res => input.val(res.iban || ''));
+        }
+
+        // Rellena un <select> con las cuentas de la iglesia. Si el gasto tenía una
+        // cuenta que ya no está activa, se añade para no perderla al editar.
+        function opcionesCuentaIglesia(select, idActual, descripcionActual) {
+            select.empty().append($('<option value="">').text(TXT_SIN_CUENTA));
+            cuentasIglesia.forEach(c => select.append($('<option>').val(c.id).text(c.descripcion)));
+            if (idActual && !cuentasIglesia.some(c => c.id === idActual))
+                select.append($('<option>').val(idActual).text(descripcionActual || ('#' + idActual)));
+            select.val(idActual || '');
+        }
+
+        function autocomplete(inputSel, hiddenSel, alElegir) {
             $(inputSel).autocomplete({
                 appendTo: 'body',
                 source: (req, resp) => {
@@ -347,14 +433,21 @@
                     });
                 },
                 minLength: 2,
-                select: (e, ui) => $(hiddenSel).val(ui.item.id)
+                select: (e, ui) => {
+                    $(hiddenSel).val(ui.item.id);
+                    if (alElegir) alElegir();
+                }
             });
         }
 
+        // Muestra la cuenta de la iglesia o el IBAN del miembro según cómo se pagó
         function toggleDevuelto() {
-            const tipo = $("#cboTipoCuenta").val();
-            $("#divDevuelto").toggle(tipo === 'Cuenta Propia');
-            if (tipo !== 'Cuenta Propia') $("#cboDevuelto").val('No');
+            const propia = $("#cboTipoCuenta").val() === 'Cuenta Propia';
+            $("#divDevuelto, #divIbanMiembro").toggle(propia);
+            $("#divCuentaIglesia").toggle(!propia);
+            if (!propia) $("#cboDevuelto").val('No');
+            if (propia && !$("#txtIbanMiembro").val().trim())
+                cargarIbanMiembro($("#hdnIdMiembro").val(), $("#txtIbanMiembro"));
         }
 
         // ══ Modal Gasto ════════════════════════════════════════════════════
@@ -369,6 +462,12 @@
             $("#txtRazon").val(data ? data.razon : '');
             $("#cboTipoCuenta").val(data ? data.tipo_cuenta : 'Cuenta Congregacional');
             $("#cboDevuelto").val(data ? data.devuelto : 'No');
+            const esPropia = data && data.tipo_cuenta === 'Cuenta Propia';
+            opcionesCuentaIglesia($("#cboCuentaBancaria"),
+                !esPropia && data ? data.id_cuenta_bancaria : null, data ? data.cuenta_descripcion : null);
+            // Gasto nuevo con una sola cuenta: se propone esa
+            if (!data && cuentasIglesia.length === 1) $("#cboCuentaBancaria").val(cuentasIglesia[0].id);
+            $("#txtIbanMiembro").val(esPropia ? ibanEditable(data.cuenta_iban) : '');
             toggleDevuelto();
             $("#mensajeErrorGasto").addClass("d-none").text('');
             $("#tituloModalGasto").text(data ? T.mEditarGasto : T.mAnadirGasto);
@@ -386,13 +485,16 @@
             if (!razon)          { mostrarError("#mensajeErrorGasto", T.razonGastoVacia); return; }
             if (!fecha)          { mostrarError("#mensajeErrorGasto", T.mFechaGastoObligatoria); return; }
 
+            const tipoCuenta = $("#cboTipoCuenta").val();
             const payload = {
                 id_gasto:    parseInt($("#hdnIdGasto").val()) || 0,
                 id_miembro:  idMiembro,
                 cantidad,
                 id_zona:     parseInt($("#cboZona").val()) || null,
                 razon,
-                tipo_cuenta: $("#cboTipoCuenta").val(),
+                tipo_cuenta: tipoCuenta,
+                id_cuenta_bancaria: tipoCuenta === 'Cuenta Propia' ? null : (parseInt($("#cboCuentaBancaria").val()) || null),
+                iban_miembro: tipoCuenta === 'Cuenta Propia' ? $("#txtIbanMiembro").val() : '',
                 devuelto:    $("#cboDevuelto").val(),
                 fecha_gasto: fecha
             };
@@ -461,9 +563,13 @@
             const fechaDisplay = d.fechaFormateada ? d.fechaFormateada.split('-').reverse().join('/') : '—';
             const cantidadDisplay = window.importeEuro(d.cantidad || 0);
 
-            const tipoBadge = d.tipo_cuenta === 'Cuenta Propia'
-                ? '<span class="badge bg-warning text-dark">Cuenta Propia</span>'
-                : '<span class="badge bg-primary">Cuenta Congregacional</span>';
+            // Con Cuenta Propia se muestra el IBAN completo (con botón de copiar) para
+            // hacer la transferencia del reembolso; con la de la iglesia, su nombre.
+            let tipoBadge = badgeTipoCuenta(d.tipo_cuenta);
+            if (d.tipo_cuenta === 'Cuenta Propia' && d.cuenta_iban)
+                tipoBadge += `<div class="small mt-1"><span class="iban">${escHtml(d.cuenta_iban)}</span>${botonCopiar(d.cuenta_iban)}</div>`;
+            else if (d.cuenta_descripcion)
+                tipoBadge += `<div class="small text-muted iban mt-1">${escHtml(d.cuenta_descripcion)}</div>`;
 
             const devueltoDisplay = d.tipo_cuenta === 'Cuenta Propia'
                 ? (d.devuelto === 'Si' ? '<span class="badge bg-success">' + T.si + '</span>' : '<span class="badge bg-danger">No</span>')
@@ -539,12 +645,20 @@
             const errRazon = $('<div class="invalid-feedback">').text(T.mRazonObligatoria);
             tr.append($('<td>').append(inpRazon, errRazon));
 
-            // Celda Tipo cuenta
+            // Celda Tipo cuenta: debajo, la cuenta de la iglesia o el IBAN del miembro
             const selTipo = $('<select>').addClass('form-select form-select-sm inp-tipo-cuenta').append(
                 $('<option value="Cuenta Congregacional">').text('Cuenta Congregacional').prop('selected', !esPropia),
                 $('<option value="Cuenta Propia">').text('Cuenta Propia').prop('selected', esPropia)
             );
-            tr.append($('<td>').append(selTipo));
+            const selCuenta = $('<select>').addClass('form-select form-select-sm mt-1 inp-cuenta-iglesia');
+            opcionesCuentaIglesia(selCuenta, !esPropia ? d.id_cuenta_bancaria : null, d.cuenta_descripcion);
+            if (esNuevo && cuentasIglesia.length === 1) selCuenta.val(cuentasIglesia[0].id);
+            const inpIban = $('<input type="text" autocomplete="off" maxlength="42">')
+                .addClass('form-control form-control-sm mt-1 iban inp-iban inp-iban-miembro')
+                .attr('placeholder', TXT_IBAN_MIEMBRO)
+                .val(esPropia ? ibanEditable(d.cuenta_iban) : '');
+            if (esPropia) selCuenta.hide(); else inpIban.hide();
+            tr.append($('<td>').append(selTipo, selCuenta, inpIban));
 
             // Celda Devuelto
             const selDevuelto = $('<select>').addClass('form-select form-select-sm inp-devuelto').append(
@@ -559,7 +673,10 @@
                 const p = $(this).val() === 'Cuenta Propia';
                 selDevuelto.toggle(p);
                 spanNoAplica.toggle(!p);
+                selCuenta.toggle(!p);
+                inpIban.toggle(p);
                 if (!p) selDevuelto.val('No');
+                if (p && !inpIban.val().trim()) cargarIbanMiembro(hdnMiembro.val(), inpIban);
             });
 
             // Celda Acciones. Guardar lleva el permiso de crear o editar porque es el
@@ -590,6 +707,7 @@
                 select: (e, ui) => {
                     hdnMiembro.val(ui.item.id);
                     inpMiembro.removeClass('is-invalid');
+                    if (selTipo.val() === 'Cuenta Propia') cargarIbanMiembro(ui.item.id, inpIban);
                 }
             });
 
@@ -646,6 +764,8 @@
                 cantidad:    cantidad,
                 razon:       razon,
                 tipo_cuenta: tipoCuenta,
+                id_cuenta_bancaria: tipoCuenta === 'Cuenta Propia' ? null : (parseInt(tr.find('.inp-cuenta-iglesia').val()) || null),
+                iban_miembro: tipoCuenta === 'Cuenta Propia' ? tr.find('.inp-iban-miembro').val() : '',
                 devuelto:    devuelto
             };
 

@@ -238,51 +238,7 @@ namespace CapaNegocio
             }
         }
 
-        // ---------------------------------------------------------
-        // SERVICIOS: MIEMBROS Y ROLES POR MINISTERIO
-        // ---------------------------------------------------------
-        public List<MiembroServicioDTO> ListarMiembrosPorMinisterio(int idMinisterio, int sedeID)
-        {
-            return _capaDatos.ListarMiembrosPorMinisterio(idMinisterio, sedeID);
-        }
-
-        public bool AsignarMiembroAServicio(int idMiembro, int idMinisterio, string rol, string esMinistra, int sedeID, out string mensaje)
-        {
-            mensaje = string.Empty;
-
-            if (idMiembro <= 0)
-            {
-                mensaje = "Debe seleccionar un miembro válido.";
-                return false;
-            }
-            if (idMinisterio <= 0)
-            {
-                mensaje = "Ministerio no válido.";
-                return false;
-            }
-            if (string.IsNullOrWhiteSpace(rol))
-            {
-                mensaje = "Debe asignar un rol al miembro.";
-                return false;
-            }
-
-            return _capaDatos.AsignarMiembroAServicio(idMiembro, idMinisterio, rol.Trim(), esMinistra, sedeID, out mensaje);
-        }
-
-        public bool EditarRolServicio(int idAsignacion, string nuevoRol, string esMinistra, int sedeID, out string mensaje)
-        {
-            if (string.IsNullOrWhiteSpace(nuevoRol))
-            {
-                mensaje = "El rol no puede estar vacío.";
-                return false;
-            }
-            return _capaDatos.EditarRolServicio(idAsignacion, nuevoRol.Trim(), esMinistra, sedeID, out mensaje);
-        }
-
-        public bool QuitarMiembroDeServicio(int idAsignacion, out string mensaje)
-        {
-            return _capaDatos.QuitarMiembroDeServicio(idAsignacion, out mensaje);
-        }
+        // Los miembros y roles de cada ministerio están en CN_RolServicio.
 
         #endregion
 

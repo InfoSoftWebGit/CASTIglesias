@@ -6,8 +6,11 @@ namespace CapaEntidad
     /// Un bloque del listado de encargados: quién atiende y a quién atiende.
     /// </summary>
     /// <remarks>
-    /// "Encargado" es el líder que figura como responsable pastoral en la ficha del
-    /// congregante: la FK es miembros.ID_responsable -> lideres.ID. No confundirlo
+    /// "Encargado" es un líder, y sus personas a cargo son las mismas que ve en el
+    /// seguimiento: las que lo tienen como responsable en la ficha
+    /// (miembros.ID_responsable -> lideres.ID), las de los grupos y ministerios que
+    /// lidera y las asignadas en Ajustes → Seguimientos (ver
+    /// CN_Lideres.CompletarConAlcanceDeSeguimiento). No confundirlo
     /// con los "Encargados" de un grupo (texto libre en la tabla grupos) ni con la
     /// zona responsable de un turno del calendario.
     ///
@@ -74,6 +77,13 @@ namespace CapaEntidad
     public class PersonaACargoDTO
     {
         public int id_miembro { get; set; }
+
+        /// <summary>
+        /// Área en la que la lleva el encargado: la zona (de la fila de líder, del
+        /// grupo o elegida al asignarla), o "Ministerio X". El informe se divide por
+        /// áreas, y una persona puede salir en dos áreas del mismo encargado.
+        /// </summary>
+        public string area { get; set; } = string.Empty;
 
         /// <summary>El cónyuge, cuando las dos personas están a cargo del mismo bloque.</summary>
         public int? id_miembro_pareja { get; set; }
