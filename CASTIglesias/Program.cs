@@ -380,6 +380,35 @@ app.UseRouting();
 
 // ✅ Muy importante: primero autenticación, después autorización
 app.UseAuthentication();
+
+// El administrador de plataforma, en el subdominio de una iglesia, solo trabaja con
+// esa iglesia. Hasta que entra en ella desde /Plataforma (con su motivo, que queda
+// registrado) sigue en la iglesia interna de soporte, así que cualquier otra página
+// lo devuelve a /Plataforma: si no, vería datos de soporte bajo la dirección de otra
+// iglesia. En www no aplica: allí elige cualquier iglesia, como siempre.
+app.Use(async (http, siguiente) =>
+{
+    var iglesiaHost = CASTIglesias.Services.SubdominioIglesia.Obtener(http);
+    if (iglesiaHost != null
+        && http.User.Identity?.IsAuthenticated == true
+        && SesionClaims.EsAdminPlataforma(http.User)
+        && SesionClaims.ObtenerIdIglesia(http.User) != iglesiaHost.Id)
+    {
+        var ruta = http.Request.Path;
+        bool permitida = ruta.StartsWithSegments("/Plataforma", StringComparison.OrdinalIgnoreCase)
+                      || ruta.StartsWithSegments("/Acceso", StringComparison.OrdinalIgnoreCase)
+                      || ruta.StartsWithSegments("/Login", StringComparison.OrdinalIgnoreCase)
+                      || ruta.StartsWithSegments("/estado", StringComparison.OrdinalIgnoreCase)
+                      || ruta.StartsWithSegments("/Home/Error", StringComparison.OrdinalIgnoreCase);
+        if (!permitida)
+        {
+            http.Response.Redirect("/Plataforma");
+            return;
+        }
+    }
+    await siguiente(http);
+});
+
 app.UseAuthorization();
 
 // Ruta explícita: /Login → Acceso/Login

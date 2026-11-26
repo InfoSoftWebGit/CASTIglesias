@@ -588,6 +588,12 @@ namespace CASTIglesias.Controllers
             var (verifier, challenge) = CanvaApi.NuevoPkce();
             var state = Guid.NewGuid().ToString("N");
 
+            // Canva vuelve siempre a la misma RedirectUri (sin subdominio), donde no está
+            // la sesión de la iglesia. Se anota el subdominio en el state, que Canva
+            // devuelve tal cual, para que CanvaCallback reenvíe al usuario a su dirección.
+            if (SubdominioIglesia.Obtener(HttpContext) is { } iglesiaHost)
+                state += "." + iglesiaHost.Subdominio;
+
             // verifier, state, modo e iglesia viajan cifrados en una cookie de 10 minutos
             var datos = JsonSerializer.Serialize(new { verifier, state, modo, iglesia = IdIglesia, usuario = IdUsuario });
             Response.Cookies.Append(CookieOAuth, _protector.Protect(datos), new CookieOptions
@@ -602,8 +608,23 @@ namespace CASTIglesias.Controllers
 
         /// <summary>Vuelta desde Canva. La URL debe estar dada de alta en el Developer Portal.</summary>
         [HttpGet]
+        // Sin sesión a propósito: Canva vuelve a la dirección general (www), donde no
+        // está la sesión del subdominio, y lo único que se hace ahí es reenviar. Sin
+        // sesión, PuedeConfigurarCanva es false y la acción no conecta nada.
+        [AllowAnonymous]
         public async Task<IActionResult> CanvaCallback(string? code, string? state, string? error)
         {
+            // Vuelta a la dirección general con un state que trae subdominio: se reenvía
+            // la misma respuesta al subdominio, donde están la sesión y la cookie OAuth.
+            if (SubdominioIglesia.Obtener(HttpContext) is null && UrlCallbackEnSubdominio(state) is { } reenvio)
+            {
+                var query = QueryString.Create(new Dictionary<string, string?>
+                {
+                    ["code"] = code, ["state"] = state, ["error"] = error
+                }.Where(p => p.Value != null));
+                return Redirect(reenvio + query);
+            }
+
             string? cookie = Request.Cookies[CookieOAuth];
             Response.Cookies.Delete(CookieOAuth);
 
@@ -645,6 +666,32 @@ namespace CASTIglesias.Controllers
                 TempData["MensajeCanva"] = ex is CanvaException ? ex.Message : "No se ha podido conectar con Canva: " + ex.Message;
             }
             return RedirectToAction(nameof(Index));
+        }
+
+        /// <summary>
+        /// Dirección de CanvaCallback en el subdominio anotado en el state
+        /// ("guid.vyfillescas" → https://vyfillescas.congrega.es/Redes/CanvaCallback),
+        /// o null si el state no trae subdominio válido.
+        /// </summary>
+        /// <remarks>
+        /// El host se construye con el dominio de la petición actual, nunca con lo que
+        /// venga en el state, para que nadie pueda usar esto para mandar a otro sitio.
+        /// </remarks>
+        private string? UrlCallbackEnSubdominio(string? state)
+        {
+            var punto = state?.IndexOf('.') ?? -1;
+            if (punto < 0) return null;
+
+            var subdominio = state![(punto + 1)..];
+            if (!SubdominioIglesia.EsValido(subdominio)) return null;
+
+            // www.congrega.es → congrega.es; en desarrollo 127.0.0.1 → localhost
+            var host = Request.Host.Host;
+            if (host.StartsWith("www.", StringComparison.OrdinalIgnoreCase)) host = host[4..];
+            if (System.Net.IPAddress.TryParse(host, out _)) host = "localhost";
+
+            var puerto = Request.Host.Port is { } p ? ":" + p : "";
+            return $"{Request.Scheme}://{subdominio}.{host}{puerto}/Redes/CanvaCallback";
         }
 
         [HttpPost]

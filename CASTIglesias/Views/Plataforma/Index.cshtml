@@ -17,8 +17,18 @@
 
 <div class="container-fluid px-4">
     <h1 class="mt-4">@L["Elegir iglesia"]</h1>
+    @{ var iglesiaHost = ViewBag.IglesiaHost as CASTIglesias.Services.IglesiaDelHost; }
     <p class="text-muted">
-        @L["Como administrador de plataforma puedes entrar en cualquier iglesia. Cada acceso queda registrado con su motivo."]
+        @if (iglesiaHost != null)
+        {
+            @* En el subdominio de una iglesia solo se puede entrar en esa. Para elegir
+               cualquier otra hay que ir a www. *@
+            @L["Estás en la dirección de esta iglesia: solo puedes entrar en ella. Para elegir otra, entra por www.congrega.es. Cada acceso queda registrado con su motivo."]
+        }
+        else
+        {
+            @L["Como administrador de plataforma puedes entrar en cualquier iglesia. Cada acceso queda registrado con su motivo."]
+        }
     </p>
 
     @if (TempData["ErrorPlataforma"] is string error)
@@ -26,6 +36,8 @@
         <div class="alert alert-danger">@error</div>
     }
 
+    @if (iglesiaHost == null)
+    {
     <form method="get" class="row g-2 mb-3">
         <div class="col-sm-8 col-md-6">
             <input name="buscar" value="@ViewBag.Buscar" class="form-control"
@@ -35,6 +47,7 @@
             <button class="btn btn-primary"><i class="fas fa-search me-1"></i>@L["Buscar"]</button>
         </div>
     </form>
+    }
 
     <div class="card mb-4">
         <div class="card-body table-responsive">

@@ -1,6 +1,7 @@
 using CapaEntidad;
 using CapaNegocio;
 using CASTIglesias.Models;
+using CASTIglesias.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
@@ -32,15 +33,27 @@ namespace CASTIglesias.Controllers
             SesionClaims.EsAdminPlataforma(User) &&
             _negocioPlataforma.EsAdminPlataforma(SesionClaims.ObtenerIdUsuario(User));
 
+        /// <summary>
+        /// En el subdominio de una iglesia, el administrador solo puede trabajar con esa:
+        /// así la dirección del navegador siempre coincide con los datos que se ven.
+        /// En www (sin iglesia de host) puede elegir cualquiera, como siempre.
+        /// </summary>
+        private bool PermitidaEnEsteHost(int idIglesia) =>
+            SubdominioIglesia.Obtener(HttpContext) is not { } host || host.Id == idIglesia;
+
         [HttpGet]
         public IActionResult Index(string? buscar)
         {
             // 404 en vez de 403: no se revela que la pantalla existe a quien no debe verla
             if (!EsAdminVerificado()) return NotFound();
 
+            var host = SubdominioIglesia.Obtener(HttpContext);
             ViewBag.Buscar = buscar;
             ViewBag.IdIglesiaActiva = SesionClaims.ObtenerIdIglesia(User);
-            return View(_negocioPlataforma.ListarIglesias(buscar));
+            ViewBag.IglesiaHost = host;
+            return View(host is null
+                ? _negocioPlataforma.ListarIglesias(buscar)
+                : _negocioPlataforma.ListarIglesias(null, host.Id));
         }
 
         /// <summary>
@@ -56,6 +69,8 @@ namespace CASTIglesias.Controllers
         public IActionResult CambiarModuloFinanzas(int idIglesia, bool activo)
         {
             if (!EsAdminVerificado()) return NotFound();
+            if (!PermitidaEnEsteHost(idIglesia))
+                return Json(new { resultado = false, activo = !activo, mensaje = "Desde esta dirección solo se puede gestionar su propia iglesia." });
 
             bool cambiado = _negocioPlataforma.CambiarModuloFinanzas(idIglesia, activo);
 
@@ -74,6 +89,11 @@ namespace CASTIglesias.Controllers
         public async Task<IActionResult> Entrar(int idIglesia, string? motivo)
         {
             if (!EsAdminVerificado()) return NotFound();
+            if (!PermitidaEnEsteHost(idIglesia))
+            {
+                TempData["ErrorPlataforma"] = "Desde esta dirección solo se puede entrar en su propia iglesia.";
+                return RedirectToAction(nameof(Index));
+            }
 
             int idUsuario = SesionClaims.ObtenerIdUsuario(User);
             var ip = HttpContext.Connection.RemoteIpAddress?.ToString();

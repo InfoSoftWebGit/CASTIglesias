@@ -16,7 +16,8 @@ namespace CapaNegocio
 
         public bool EsAdminPlataforma(int idUsuario) => _cdPlataforma.EsAdminPlataforma(idUsuario);
 
-        public List<Iglesia> ListarIglesias(string? buscar) => _cdPlataforma.ListarIglesias(buscar);
+        public List<Iglesia> ListarIglesias(string? buscar, int? soloIglesia = null) =>
+            _cdPlataforma.ListarIglesias(buscar, soloIglesia: soloIglesia);
 
         /// <summary>
         /// Valida y registra la entrada en una iglesia. Devuelve la iglesia si todo es correcto.

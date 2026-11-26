@@ -32,9 +32,13 @@ namespace CapaDatos
         /// Se limita el número de filas porque con miles de iglesias no tiene sentido
         /// pintarlas todas: se busca y se entra.
         /// </remarks>
-        public List<Iglesia> ListarIglesias(string? buscar, int maximo = 200)
+        public List<Iglesia> ListarIglesias(string? buscar, int maximo = 200, int? soloIglesia = null)
         {
             var consulta = _context.Iglesias.AsNoTracking();
+
+            // En el subdominio de una iglesia solo se lista esa (ver PlataformaController)
+            if (soloIglesia is { } id)
+                consulta = consulta.Where(i => i.ID == id);
 
             if (!string.IsNullOrWhiteSpace(buscar))
             {
