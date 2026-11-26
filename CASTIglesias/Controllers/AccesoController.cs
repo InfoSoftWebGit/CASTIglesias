@@ -54,6 +54,16 @@ namespace CASTIglesias.Controllers
                 return View();
             }
 
+            // En el subdominio de una iglesia solo entran sus usuarios. El mensaje no dice
+            // a qué iglesia pertenece el usuario: con saber el correo no se averigua nada.
+            // El administrador de plataforma queda fuera de esta regla (ver Program.cs).
+            var iglesiaHost = CASTIglesias.Services.SubdominioIglesia.Obtener(HttpContext);
+            if (iglesiaHost != null && !oUsuario.es_admin_plataforma && oUsuario.ID_iglesia != iglesiaHost.Id)
+            {
+                ViewBag.Error = "Este usuario no tiene acceso a esta iglesia. Entra por la dirección de tu iglesia.";
+                return View();
+            }
+
             // Una iglesia pendiente de configurar, suspendida o cerrada no puede entrar.
             // El administrador de plataforma sí, porque su iglesia es la interna de Congrega.
             if (!oUsuario.es_admin_plataforma && !Iglesia.EstadosConAcceso.Contains(iglesia.estado))

@@ -71,6 +71,15 @@ namespace CapaDatos
         }
 
         /// <summary>
+        /// Iglesia a la que pertenece un subdominio (vyfillescas), o null si no hay ninguna.
+        /// </summary>
+        /// <remarks>El subdominio llega ya en minúsculas y validado.</remarks>
+        public Iglesia? ObtenerIglesiaPorSubdominio(string subdominio)
+        {
+            return _context.Iglesias.AsNoTracking().FirstOrDefault(i => i.subdominio == subdominio);
+        }
+
+        /// <summary>
         /// Si la iglesia tiene contratada el área financiera.
         /// </summary>
         /// <remarks>

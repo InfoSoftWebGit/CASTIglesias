@@ -1,6 +1,7 @@
 ﻿using CapaDatos;
 using CapaNegocio;
 using CASTIglesias.Models;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Localization;
@@ -282,6 +283,24 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     {
         options.LoginPath  = "/Login";
         options.LogoutPath = "/Login";
+
+        // Una sesión solo vale en el subdominio de su iglesia. Cada subdominio tiene
+        // su propia cookie (no se fija Cookie.Domain a propósito), así que esto no
+        // debería ocurrir nunca: es una segunda barrera por si algún día se comparte
+        // la cookie entre subdominios. El administrador de plataforma se salta la
+        // regla porque cambia de iglesia desde /Plataforma (pendiente de ajustar).
+        options.Events.OnValidatePrincipal = async contexto =>
+        {
+            var iglesiaHost = CASTIglesias.Services.SubdominioIglesia.Obtener(contexto.HttpContext);
+            var usuario = contexto.Principal;
+            if (iglesiaHost == null || usuario == null || SesionClaims.EsAdminPlataforma(usuario)) return;
+
+            if (SesionClaims.ObtenerIdIglesia(usuario) != iglesiaHost.Id)
+            {
+                contexto.RejectPrincipal();
+                await contexto.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            }
+        };
     });
 
 var app = builder.Build();
@@ -303,6 +322,12 @@ app.UseHttpsRedirection();
 app.UseStatusCodePagesWithReExecute("/estado/{0}");
 
 app.UseStaticFiles();
+
+// Iglesia del subdominio (vyfillescas.congrega.es). Va después de los ficheros
+// estáticos (no les hace falta saber la iglesia) y antes de todo lo demás.
+// Un subdominio que no es de ninguna iglesia termina en 404. Detalle en
+// Services/IglesiaPorSubdominio.cs.
+app.UseMiddleware<CASTIglesias.Services.IglesiaPorSubdominioMiddleware>();
 
 // ── Localización de las peticiones (multi-idioma ES/EN) ────────────────────
 //

@@ -60,6 +60,9 @@ namespace CapaNegocio
 
         public Iglesia? ObtenerIglesia(int idIglesia) => _cdPlataforma.ObtenerIglesia(idIglesia);
 
+        public Iglesia? ObtenerIglesiaPorSubdominio(string subdominio) =>
+            _cdPlataforma.ObtenerIglesiaPorSubdominio(subdominio);
+
         /// <summary>
         /// Única puerta de entrada a "¿esta iglesia tiene el área financiera?".
         /// </summary>

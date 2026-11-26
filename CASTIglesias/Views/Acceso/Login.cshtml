@@ -80,6 +80,14 @@
             font-style: italic;
         }
 
+        .login-iglesia {
+            color: #fff;
+            font-size: 1.05rem;
+            font-weight: 600;
+            margin-top: 0.75rem;
+            line-height: 1.3;
+        }
+
         .login-card-body {
             padding: 2rem;
         }
@@ -141,7 +149,17 @@
                 <div class="login-logo">
                     <span class="brand">Congrega</span><span class="sub">CRM</span>
                 </div>
-                <div class="login-subtitle">@L["Gestión para tu congregación"]</div>
+                @* En el subdominio de una iglesia se muestra su nombre, para que quien
+                   entra sepa que está en la dirección correcta. *@
+                @{ var iglesiaHost = CASTIglesias.Services.SubdominioIglesia.Obtener(Context); }
+                @if (iglesiaHost != null)
+                {
+                    <div class="login-iglesia">@iglesiaHost.Nombre</div>
+                }
+                else
+                {
+                    <div class="login-subtitle">@L["Gestión para tu congregación"]</div>
+                }
             </div>
             <div class="login-card-body">
                 <form asp-controller="Acceso" asp-action="Login" method="post">

@@ -43,6 +43,12 @@ namespace CapaEntidad
         /// </remarks>
         public bool modulo_finanzas { get; set; }
 
+        /// <summary>
+        /// Subdominio con el que entra la iglesia (vyfillescas → vyfillescas.congrega.es).
+        /// Único, en minúsculas. NULL mientras no tenga uno asignado.
+        /// </summary>
+        public string? subdominio { get; set; }
+
         // Número de sedes reales; se rellena en la consulta del listado
         [NotMapped]
         public int num_sedes { get; set; }
